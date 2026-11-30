@@ -1,8 +1,6 @@
 """Home summary schemas."""
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Any
 from pydantic import BaseModel, Field
 
 
@@ -23,6 +21,11 @@ class HomeSummaryResponse(BaseModel):
     today_kg: float = 0.0
     today_income: int = 0
     delta_pct: float = 0.0
+    kumbung_id: str | None = None
+    kumbung_name: str = "Kumbung Blok A"
+    batch_id: str | None = None
+    batch_code: str | None = None
+    total_kumbung_baglogs: int = 0
     active_baglogs: int = 0
     healthy_baglogs: int = 0
     contaminated_baglogs: int = 0
@@ -30,3 +33,7 @@ class HomeSummaryResponse(BaseModel):
     self_check: SelfCheckInfo = Field(default_factory=SelfCheckInfo)
     recent_harvests: list[RecentHarvestItem] = Field(default_factory=list)
 
+
+class UpdateBaglogTotalRequest(BaseModel):
+    total_baglog: int = Field(..., ge=0, le=1_000_000)
+    kumbung_id: str | None = None

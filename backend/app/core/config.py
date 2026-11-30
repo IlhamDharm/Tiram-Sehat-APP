@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+from pathlib import Path
 from pydantic_settings import BaseSettings
+
+_BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
+_BACKEND_ENV_FILE = _BACKEND_DIR / ".env"
 
 
 class Settings(BaseSettings):
@@ -41,7 +45,7 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "*"
 
     class Config:
-        env_file = ".env"
+        env_file = (".env", str(_BACKEND_ENV_FILE))
         extra = "ignore"
 
 

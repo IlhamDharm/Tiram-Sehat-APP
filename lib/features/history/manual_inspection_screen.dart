@@ -394,6 +394,7 @@ class _ManualInspectionScreenState
     );
 
     final api = ref.read(apiClientProvider);
+    var savedRemote = false;
     if (api.hasToken) {
       try {
         item = await ScanApiService.instance.createManualScan(
@@ -408,12 +409,16 @@ class _ManualInspectionScreenState
           steps: steps,
           scannedAt: combinedDate,
         );
+        savedRemote = true;
       } catch (_) {
         // Offline / server gagal: tetap simpan ke daftar lokal.
       }
     }
 
     if (!mounted) return;
+    if (savedRemote) {
+      ref.read(scanMutationTickProvider.notifier).state++;
+    }
     ref.read(historyControllerProvider.notifier).addManualInspection(item);
 
     Navigator.of(context).pop();

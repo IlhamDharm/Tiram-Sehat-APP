@@ -2,9 +2,46 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Any
+
 from app.modules.home import repository
-from app.modules.home.schemas import HomeSummaryResponse, RecentHarvestItem, SelfCheckInfo
+from app.modules.home.schemas import (
+    HomeSummaryResponse,
+    RecentHarvestItem,
+    SelfCheckInfo,
+    UpdateBaglogTotalRequest,
+)
+
+
+def compute_baglog_cycle(
+    *,
+    total_kumbung_baglogs: int,
+    treatable_count: int,
+    discarded_count: int,
+) -> dict[str, object]:
+    """Compute baglog cycle counts from manual kumbung total and dynamic scan history.
+
+    - total_kumbung_baglogs: Manual total stock for the active kumbung/batch.
+    - bisa_diobati: Scans still waiting/in treatment (`treatable`).
+    - dibuang / afkir: Scans flagged must_discard or already discarded.
+    - healthy_baglogs: Remaining healthy productive baglogs (>= 0).
+    - active_baglogs: Follows healthy productive baglogs as requested.
+    """
+    total_kumbung = max(0, int(total_kumbung_baglogs))
+    treatable = max(0, int(treatable_count))
+    discarded = max(0, int(discarded_count))
+    healthy = max(0, total_kumbung - treatable - discarded)
+
+    return {
+        "total_kumbung_baglogs": total_kumbung,
+        "active_baglogs": healthy,
+        "healthy_baglogs": healthy,
+        "contaminated_baglogs": treatable + discarded,
+        "baglog_breakdown": {
+            "sehat": healthy,
+            "bisa_diobati": treatable,
+            "dibuang": discarded,
+        },
+    }
 
 
 async def get_summary(
@@ -23,42 +60,37 @@ async def get_summary(
     )
 
     if not row:
-        # Graceful fallback if database has no rows or is still being seeded
+        cycle = compute_baglog_cycle(
+            total_kumbung_baglogs=0,
+            treatable_count=0,
+            discarded_count=0,
+        )
         return HomeSummaryResponse(
             date=target_date,
             today_kg=0.0,
             today_income=0,
             delta_pct=0.0,
-            active_baglogs=0,
-            healthy_baglogs=0,
-            contaminated_baglogs=0,
-            baglog_breakdown={
-                "sehat": 0,
-                "bisa_diobati": 0,
-                "sedang_diobati": 0,
-                "afkir": 0,
-                "dibuang": 0,
-                "panen": 0,
-            },
+            total_kumbung_baglogs=int(cycle["total_kumbung_baglogs"]),  # type: ignore[arg-type]
+            active_baglogs=int(cycle["active_baglogs"]),  # type: ignore[arg-type]
+            healthy_baglogs=int(cycle["healthy_baglogs"]),  # type: ignore[arg-type]
+            contaminated_baglogs=int(cycle["contaminated_baglogs"]),  # type: ignore[arg-type]
+            baglog_breakdown=cycle["baglog_breakdown"],  # type: ignore[arg-type]
             self_check=SelfCheckInfo(checked=0, target=100),
             recent_harvests=[],
         )
 
-    # Parse breakdown dict
-    raw_breakdown = row.get("baglog_breakdown") or {}
-    if isinstance(raw_breakdown, dict):
-        breakdown = {str(k): int(v) for k, v in raw_breakdown.items()}
-    else:
-        breakdown = {}
+    cycle = compute_baglog_cycle(
+        total_kumbung_baglogs=int(row.get("total_kumbung_baglogs", 0) or 0),
+        treatable_count=int(row.get("treatable_count", 0) or 0),
+        discarded_count=int(row.get("discarded_count", 0) or 0),
+    )
 
-    # Parse self check
     sc_data = row.get("self_check") or {}
     self_check = SelfCheckInfo(
         checked=int(sc_data.get("checked", 0)),
         target=int(sc_data.get("target", 100)),
     )
 
-    # Parse recent harvests
     raw_harvests = row.get("recent_harvests") or []
     recent_harvests: list[RecentHarvestItem] = []
     if isinstance(raw_harvests, list):
@@ -78,11 +110,31 @@ async def get_summary(
         today_kg=float(row.get("today_kg", 0.0) or 0.0),
         today_income=int(row.get("today_income", 0) or 0),
         delta_pct=float(row.get("delta_pct", 0.0) or 0.0),
-        active_baglogs=int(row.get("active_baglogs", 0) or 0),
-        healthy_baglogs=int(row.get("healthy_baglogs", 0) or 0),
-        contaminated_baglogs=int(row.get("contaminated_baglogs", 0) or 0),
-        baglog_breakdown=breakdown,
+        kumbung_id=str(row["kumbung_id"]) if row.get("kumbung_id") else None,
+        kumbung_name=str(row.get("kumbung_name") or "Kumbung Blok A"),
+        batch_id=str(row["batch_id"]) if row.get("batch_id") else None,
+        batch_code=str(row["batch_code"]) if row.get("batch_code") else None,
+        total_kumbung_baglogs=int(cycle["total_kumbung_baglogs"]),  # type: ignore[arg-type]
+        active_baglogs=int(cycle["active_baglogs"]),  # type: ignore[arg-type]
+        healthy_baglogs=int(cycle["healthy_baglogs"]),  # type: ignore[arg-type]
+        contaminated_baglogs=int(cycle["contaminated_baglogs"]),  # type: ignore[arg-type]
+        baglog_breakdown=cycle["baglog_breakdown"],  # type: ignore[arg-type]
         self_check=self_check,
         recent_harvests=recent_harvests,
     )
 
+
+async def update_baglog_total(
+    payload: UpdateBaglogTotalRequest,
+    user_id: str | None = None,
+) -> HomeSummaryResponse:
+    """Persist manual kumbung baglog total and return updated dashboard summary."""
+    await repository.upsert_kumbung_total_baglogs(
+        total_baglog=payload.total_baglog,
+        kumbung_id=payload.kumbung_id,
+        user_id=user_id,
+    )
+    return await get_summary(
+        kumbung_id=payload.kumbung_id,
+        user_id=user_id,
+    )

@@ -1,8 +1,11 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/components/action_button.dart';
+import '../../core/components/app_chip.dart';
 import '../../core/components/neu_surface.dart';
 import '../../core/components/section_card.dart';
 import 'data/models/home_summary.dart';
@@ -52,6 +55,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     }
   }
 
+  Future<void> _openEditTotalBaglogSheet(HomeSummary summary) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _EditKumbungTotalSheet(summary: summary),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final summaryAsync = ref.watch(homeSummaryProvider);
@@ -60,32 +72,44 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       loading: () => const _HomeShimmerLoading(),
       error: (error, stack) => _HomeErrorState(
         error: error.toString(),
-        onRetry: () => ref.invalidate(homeSummaryProvider),
+        onRetry: () => ref.read(homeCycleActionProvider).refresh(),
       ),
       data: (summary) {
         _startAnimation();
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.pagePaddingX,
-            AppSpacing.s2,
-            AppSpacing.pagePaddingX,
-            110,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const _HomeGreetingHeader(),
-              const SizedBox(height: AppSpacing.sectionGap),
-              _IncomeCard(animation: _animation, summary: summary),
-              const SizedBox(height: AppSpacing.sectionGap),
-              _BaglogCard(animation: _animation, summary: summary),
-              const SizedBox(height: AppSpacing.sectionGap),
-              _SelfCheckCard(
-                animation: _animation,
-                summary: summary,
-                onGoToScan: widget.onGoToScan,
-              ),
-            ],
+        return RefreshIndicator(
+          color: AppColors.primary600,
+          onRefresh: () async {
+            ref.read(homeCycleActionProvider).refresh();
+            await ref.read(homeSummaryProvider.future);
+          },
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.pagePaddingX,
+              AppSpacing.s2,
+              AppSpacing.pagePaddingX,
+              110,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _HomeGreetingHeader(kumbungName: summary.kumbungName),
+                const SizedBox(height: AppSpacing.sectionGap),
+                _IncomeCard(animation: _animation, summary: summary),
+                const SizedBox(height: AppSpacing.sectionGap),
+                _BaglogCard(
+                  animation: _animation,
+                  summary: summary,
+                  onEditTotal: () => _openEditTotalBaglogSheet(summary),
+                ),
+                const SizedBox(height: AppSpacing.sectionGap),
+                _SelfCheckCard(
+                  animation: _animation,
+                  summary: summary,
+                  onGoToScan: widget.onGoToScan,
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -306,7 +330,8 @@ class _HomeErrorState extends StatelessWidget {
 }
 
 class _HomeGreetingHeader extends StatelessWidget {
-  const _HomeGreetingHeader();
+  final String kumbungName;
+  const _HomeGreetingHeader({required this.kumbungName});
 
   @override
   Widget build(BuildContext context) {
@@ -327,7 +352,7 @@ class _HomeGreetingHeader extends StatelessWidget {
               ),
               const SizedBox(height: 3),
               Text(
-                'Kumbung Blok A',
+                kumbungName,
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 26,
                   fontWeight: FontWeight.w700,
@@ -684,7 +709,13 @@ class _IncomeCard extends StatelessWidget {
 class _BaglogCard extends StatelessWidget {
   final Animation<double> animation;
   final HomeSummary summary;
-  const _BaglogCard({required this.animation, required this.summary});
+  final VoidCallback onEditTotal;
+
+  const _BaglogCard({
+    required this.animation,
+    required this.summary,
+    required this.onEditTotal,
+  });
 
   static String _fmtInt(double v) {
     final s = v.toInt().toString();
@@ -698,84 +729,146 @@ class _BaglogCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final total = summary.activeBaglogs;
+    final active = summary.activeBaglogs;
     final healthy = summary.healthyBaglogs;
     final treatable = summary.treatableBaglogs;
     final discarded = summary.discardedBaglogs;
+    final totalKumbung = summary.totalKumbungBaglogs;
+    final denom = summary.effectiveTotalKumbung;
     final healthRatio = summary.healthRatio;
+
+    final String stockSubtitle = totalKumbung > 0
+        ? 'Sehat produksi • Dari ${_fmtInt(totalKumbung.toDouble())} baglog ${summary.kumbungName}'
+        : 'Stok kumbung belum diatur • Ketuk untuk isi';
 
     return SectionCard(
       icon: Icons.inventory_2_outlined,
       title: 'Ringkasan Siklus Baglog',
+      trailing: NeuSurface(
+        variant: NeuVariant.raised,
+        radius: AppRadius.pill,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: const Key('edit_kumbung_total_button'),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            onTap: onEditTotal,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.edit_outlined,
+                    size: 14,
+                    color: AppColors.primary800,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Atur',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
       children: Column(
         children: [
           NeuSurface(
             variant: NeuVariant.inset,
             radius: AppRadius.tile,
-            padding: const EdgeInsets.all(AppSpacing.s4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                key: const Key('active_baglog_total_tile'),
+                borderRadius: BorderRadius.circular(AppRadius.tile),
+                onTap: onEditTotal,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.s4),
+                  child: Row(
                     children: [
-                      Text(
-                        'TOTAL BAGLOG AKTIF',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.04 * 11,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _CountUpText(
-                              animation: animation,
-                              target: total.toDouble(),
-                              formatter: _fmtInt,
+                            Text(
+                              'TOTAL BAGLOG AKTIF',
                               style: GoogleFonts.plusJakartaSans(
-                                fontSize: 32,
+                                fontSize: 11,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.primary800,
+                                letterSpacing: 0.04 * 11,
+                                color: AppColors.textMuted,
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'baglog',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.textSecondary,
+                            const SizedBox(height: 6),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.baseline,
+                                textBaseline: TextBaseline.alphabetic,
+                                children: [
+                                  _CountUpText(
+                                    animation: animation,
+                                    target: active.toDouble(),
+                                    formatter: _fmtInt,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 32,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.primary800,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'baglog',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
                               ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              stockSubtitle,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.textMuted,
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.s2),
+                      NeuSurface(
+                        variant: NeuVariant.raised,
+                        radius: 16,
+                        child: Container(
+                          width: 46,
+                          height: 46,
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.eco_rounded,
+                            color: AppColors.primary800,
+                            size: 26,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-                NeuSurface(
-                  variant: NeuVariant.raised,
-                  radius: 16,
-                  child: Container(
-                    width: 46,
-                    height: 46,
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.eco_rounded,
-                      color: AppColors.primary800,
-                      size: 26,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
           const SizedBox(height: AppSpacing.s3),
@@ -791,7 +884,7 @@ class _BaglogCard extends StatelessWidget {
                   badgeIcon: Icons.check_circle_rounded,
                   badgeColor: const Color(0xFFDDEBDC),
                   iconColor: AppColors.primary800,
-                  progress: total > 0 ? healthy / total : 0,
+                  progress: denom > 0 ? healthy / denom : 0,
                   progressBarColor: AppColors.primary800,
                   formatter: _fmtInt,
                 ),
@@ -807,7 +900,7 @@ class _BaglogCard extends StatelessWidget {
                   badgeIcon: Icons.healing_rounded,
                   badgeColor: const Color(0xFFFCEBCB),
                   iconColor: AppColors.warning500,
-                  progress: total > 0 ? treatable / total : 0,
+                  progress: denom > 0 ? treatable / denom : 0,
                   progressBarColor: AppColors.warning500,
                   formatter: _fmtInt,
                 ),
@@ -827,7 +920,7 @@ class _BaglogCard extends StatelessWidget {
                   badgeIcon: Icons.delete_outline_rounded,
                   badgeColor: const Color(0xFFF8DADA),
                   iconColor: AppColors.danger600,
-                  progress: total > 0 ? discarded / total : 0,
+                  progress: denom > 0 ? discarded / denom : 0,
                   progressBarColor: AppColors.danger600,
                   formatter: _fmtInt,
                 ),
@@ -1126,6 +1219,353 @@ class _SelfCheckCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+// ─── Edit Kumbung Total Baglog Modal Sheet ───────────────────────────────────
+
+class _EditKumbungTotalSheet extends ConsumerStatefulWidget {
+  final HomeSummary summary;
+
+  const _EditKumbungTotalSheet({required this.summary});
+
+  @override
+  ConsumerState<_EditKumbungTotalSheet> createState() =>
+      _EditKumbungTotalSheetState();
+}
+
+class _EditKumbungTotalSheetState
+    extends ConsumerState<_EditKumbungTotalSheet> {
+  static const _quickPresets = <int>[500, 1000, 1240, 1500, 2000, 2500];
+
+  late final TextEditingController _controller;
+  bool _isSaving = false;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.summary.totalKumbungBaglogs;
+    _controller = TextEditingController(
+      text: initial > 0 ? initial.toString() : '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  int get _parsedTotal => int.tryParse(_controller.text.trim()) ?? 0;
+
+  void _setTotal(int value) {
+    final safe = value < 0 ? 0 : value;
+    _controller.text = safe.toString();
+    _controller.selection = TextSelection.fromPosition(
+      TextPosition(offset: _controller.text.length),
+    );
+    setState(() => _errorText = null);
+  }
+
+  Future<void> _submit() async {
+    final raw = _controller.text.trim();
+    final parsed = int.tryParse(raw);
+    if (parsed == null || parsed < 0) {
+      setState(() => _errorText = 'Masukkan angka jumlah baglog yang valid.');
+      return;
+    }
+
+    setState(() {
+      _isSaving = true;
+      _errorText = null;
+    });
+
+    final synced =
+        await ref.read(homeCycleActionProvider).saveKumbungTotalBaglogs(
+              totalBaglog: parsed,
+              kumbungId: widget.summary.kumbungId,
+            );
+
+    if (!mounted) return;
+    Navigator.of(context).pop();
+
+    final formatted = _BaglogCard._fmtInt(parsed.toDouble());
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          synced
+              ? 'Total baglog ${widget.summary.kumbungName} diperbarui ($formatted baglog)'
+              : 'Total baglog disimpan lokal ($formatted baglog)',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        backgroundColor:
+            synced ? AppColors.primary800 : const Color(0xFF5D2E14),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final total = _parsedTotal;
+    final treatable = widget.summary.treatableBaglogs;
+    final discarded = widget.summary.discardedBaglogs;
+    final previewHealthy = (total - treatable - discarded).clamp(0, total);
+    final previewRatio = total > 0 ? (previewHealthy / total) * 100.0 : 0.0;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.bg,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.card),
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pagePaddingX,
+          14,
+          AppSpacing.pagePaddingX,
+          24,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceInset,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary100,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.inventory_2_outlined,
+                      color: AppColors.primary800,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.s3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Atur Total Baglog Kumbung',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          'Input stok awal untuk ${widget.summary.kumbungName}',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.s4),
+              NeuSurface(
+                variant: NeuVariant.inset,
+                radius: AppRadius.tile,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.s4,
+                  vertical: AppSpacing.s2,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('total_baglog_input'),
+                        controller: _controller,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        onChanged: (_) => setState(() => _errorText = null),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary800,
+                        ),
+                        decoration: InputDecoration(
+                          border: InputBorder.none,
+                          hintText: 'Contoh: 1240',
+                          hintStyle: GoogleFonts.plusJakartaSans(
+                            fontSize: 18,
+                            color: AppColors.textMuted,
+                          ),
+                          suffixText: 'baglog',
+                          suffixStyle: GoogleFonts.plusJakartaSans(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      onPressed: () => _setTotal(_parsedTotal - 100),
+                      icon: const Icon(Icons.remove_circle_outline_rounded),
+                      color: AppColors.primary800,
+                      tooltip: '-100',
+                    ),
+                    IconButton(
+                      onPressed: () => _setTotal(_parsedTotal + 100),
+                      icon: const Icon(Icons.add_circle_outline_rounded),
+                      color: AppColors.primary800,
+                      tooltip: '+100',
+                    ),
+                  ],
+                ),
+              ),
+              if (_errorText != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  _errorText!,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.danger600,
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.s3),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: _quickPresets.map((preset) {
+                  final selected = total == preset;
+                  return AppChip(
+                    label: _BaglogCard._fmtInt(preset.toDouble()),
+                    selected: selected,
+                    onPress: () => _setTotal(preset),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: AppSpacing.s4),
+              NeuSurface(
+                variant: NeuVariant.inset,
+                radius: AppRadius.tile,
+                padding: const EdgeInsets.all(AppSpacing.s4),
+                child: Column(
+                  children: [
+                    _PreviewCalcRow(
+                      label: 'Stok Awal Kumbung',
+                      value: '${_BaglogCard._fmtInt(total.toDouble())} baglog',
+                      valueColor: AppColors.textPrimary,
+                    ),
+                    const SizedBox(height: 6),
+                    _PreviewCalcRow(
+                      label: 'Bisa Diobati (dari Riwayat)',
+                      value: '- ${_BaglogCard._fmtInt(treatable.toDouble())}',
+                      valueColor: AppColors.warning500,
+                    ),
+                    const SizedBox(height: 6),
+                    _PreviewCalcRow(
+                      label: 'Afkir / Dibuang (dari Riwayat)',
+                      value: '- ${_BaglogCard._fmtInt(discarded.toDouble())}',
+                      valueColor: AppColors.danger600,
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Divider(height: 1, color: AppColors.surfaceInset),
+                    ),
+                    _PreviewCalcRow(
+                      label: 'Total Baglog Aktif (Sehat Produksi)',
+                      value:
+                          '${_BaglogCard._fmtInt(previewHealthy.toDouble())} (${previewRatio.toStringAsFixed(1)}%)',
+                      valueColor: AppColors.primary800,
+                      isBold: true,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s4),
+              ActionButton(
+                key: const Key('save_kumbung_total_button'),
+                label: _isSaving ? 'Menyimpan...' : 'Simpan Total Baglog',
+                icon: Icons.check_rounded,
+                variant: ActionVariant.primary,
+                fullWidth: true,
+                onPress: _isSaving ? null : _submit,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PreviewCalcRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color valueColor;
+  final bool isBold;
+
+  const _PreviewCalcRow({
+    required this.label,
+    required this.value,
+    required this.valueColor,
+    this.isBold = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 12,
+              fontWeight: isBold ? FontWeight.w700 : FontWeight.w500,
+              color: isBold ? AppColors.textPrimary : AppColors.textSecondary,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          value,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: isBold ? 13 : 12,
+            fontWeight: FontWeight.w700,
+            color: valueColor,
+          ),
+        ),
+      ],
     );
   }
 }
