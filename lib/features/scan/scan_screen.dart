@@ -306,7 +306,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
     try {
       final api = ref.read(apiClientProvider);
       if (!api.hasToken) return;
-      await OfflineSyncManager().syncPending(api);
+      final synced = await OfflineSyncManager().syncPending(api);
+      if (synced > 0 && mounted) {
+        ref.read(scanMutationTickProvider.notifier).state++;
+      }
     } catch (_) {
       // Offline di kumbung: antrean tetap tersimpan sampai ada internet.
     }
@@ -386,6 +389,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
     if (!uploadedToServer) {
       OfflineSyncManager().recordScan(finalResult);
       _triggerBackgroundSync();
+    } else {
+      ref.read(scanMutationTickProvider.notifier).state++;
     }
     ref.read(historyControllerProvider.notifier).addFromScan(finalResult);
 

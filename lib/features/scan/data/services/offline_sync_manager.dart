@@ -63,6 +63,7 @@ class OfflineSyncManager extends ChangeNotifier {
   List<OfflineScanRecord> get records => List.unmodifiable(_records);
   int get pendingCount => _records.where((r) => !r.isSynced).length;
   bool get isSyncing => _isSyncing;
+  bool isSyncedId(String id) => _records.any((r) => r.id == id && r.isSynced);
 
   /// Menyimpan hasil scan on-device ke antrean lokal offline.
   void recordScan(ScanResult result) {

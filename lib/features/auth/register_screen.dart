@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/components/neu_surface.dart';
 import '../../core/network/api_providers.dart';
 import '../../core/theme/tokens.dart';
+import '../home/presentation/providers/home_provider.dart';
 import '../shell/app_shell.dart';
 
 /// Halaman Registrasi Akun Petani TiramSehat.
@@ -150,6 +151,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           if (refreshToken != null && refreshToken.isNotEmpty) {
             container.read(refreshTokenProvider.notifier).state = refreshToken;
           }
+          container.read(localKumbungTotalProvider.notifier).state = null;
           setState(() => _isLoading = false);
           _completeRegistration(name);
           return;
