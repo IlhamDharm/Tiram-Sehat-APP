@@ -250,9 +250,11 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Awal: 1000 stok awal - 15 diobati - 5 dibuang = 980 aktif & sehat (98.0%)
+      // Awal: 1000 stok awal - 15 diobati - 5 dibuang = 980 sehat produktif (98.0%)
       expect(find.text('Ringkasan Siklus Baglog'), findsOneWidget);
-      expect(find.text('980'), findsNWidgets(2));
+      expect(find.text('TOTAL BAGLOG AWAL'), findsOneWidget);
+      expect(find.text('1.000'), findsOneWidget);
+      expect(find.text('980'), findsOneWidget);
       expect(find.text('15'), findsOneWidget);
       expect(find.text('5'), findsOneWidget);
       expect(find.text('98.0%'), findsOneWidget);
@@ -271,7 +273,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(fakeDs.lastPatchedTotal, 2000);
-      expect(find.text('1.980'), findsNWidgets(2));
+      expect(find.text('2.000'), findsOneWidget);
+      expect(find.text('1.980'), findsOneWidget);
       expect(find.text('99.0%'), findsOneWidget);
     });
 
@@ -342,12 +345,13 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // 500 - 1 treatable - 1 mustDiscard = 498 aktif & sehat
-      expect(find.text('498'), findsNWidgets(2));
+      // 500 - 1 treatable - 1 mustDiscard = 498 sehat produktif
+      expect(find.text('500'), findsOneWidget);
+      expect(find.text('498'), findsOneWidget);
       expect(find.text('1'), findsNWidgets(2));
       expect(find.text('99.6%'), findsOneWidget);
 
-      // Tandai scan-local-1 selesai diobati -> kembali sehat -> 499 aktif & 0 diobati
+      // Tandai scan-local-1 selesai diobati -> kembali sehat -> 499 sehat produktif & 0 diobati
       final treatableItem = container
           .read(historyControllerProvider)
           .firstWhere((e) => e.id == 'scan-local-1');
@@ -356,7 +360,8 @@ void main() {
           .markHandled(treatableItem);
       await tester.pumpAndSettle();
 
-      expect(find.text('499'), findsNWidgets(2));
+      expect(find.text('500'), findsOneWidget);
+      expect(find.text('499'), findsOneWidget);
       expect(find.text('99.8%'), findsOneWidget);
     });
   });

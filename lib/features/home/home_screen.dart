@@ -729,17 +729,12 @@ class _BaglogCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final active = summary.activeBaglogs;
     final healthy = summary.healthyBaglogs;
     final treatable = summary.treatableBaglogs;
     final discarded = summary.discardedBaglogs;
     final totalKumbung = summary.totalKumbungBaglogs;
     final denom = summary.effectiveTotalKumbung;
     final healthRatio = summary.healthRatio;
-
-    final String stockSubtitle = totalKumbung > 0
-        ? 'Sehat produksi • Dari ${_fmtInt(totalKumbung.toDouble())} baglog ${summary.kumbungName}'
-        : 'Stok kumbung belum diatur • Ketuk untuk isi';
 
     return SectionCard(
       icon: Icons.inventory_2_outlined,
@@ -798,7 +793,7 @@ class _BaglogCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'TOTAL BAGLOG AKTIF',
+                              'TOTAL BAGLOG AWAL',
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
@@ -816,7 +811,7 @@ class _BaglogCard extends StatelessWidget {
                                 children: [
                                   _CountUpText(
                                     animation: animation,
-                                    target: active.toDouble(),
+                                    target: denom.toDouble(),
                                     formatter: _fmtInt,
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 32,
@@ -836,17 +831,19 @@ class _BaglogCard extends StatelessWidget {
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              stockSubtitle,
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.textMuted,
+                            if (totalKumbung == 0) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                'Stok kumbung belum diatur • Ketuk untuk isi',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppColors.textMuted,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            ],
                           ],
                         ),
                       ),
