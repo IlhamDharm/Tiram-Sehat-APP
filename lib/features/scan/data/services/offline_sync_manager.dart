@@ -70,6 +70,8 @@ class OfflineSyncManager extends ChangeNotifier {
       ScanSeverity.healthy => 'healthy',
       ScanSeverity.mustDiscard => 'must_discard',
       ScanSeverity.treatable => 'treatable',
+      ScanSeverity.unknown =>
+        throw StateError('Hasil tidak teridentifikasi tidak boleh disinkronkan'),
     };
 
     // Bersihkan nama rak (misal 'Rak Kumbung B-04' -> 'B-04')

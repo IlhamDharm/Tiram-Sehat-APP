@@ -2,7 +2,10 @@
 ///
 /// Model ini sengaja tidak bergantung pada layer data/UI agar bisa dipakai
 /// oleh service on-device, antrean offline, maupun widget hasil scan.
-enum ScanSeverity { treatable, mustDiscard, healthy }
+///
+/// [unknown] berarti model menolak hasilnya (keyakinan rendah atau kelas
+/// tidak dikenal). Status ini tidak boleh disimpan ke riwayat maupun backend.
+enum ScanSeverity { treatable, mustDiscard, healthy, unknown }
 
 class ScanStep {
   final String title;

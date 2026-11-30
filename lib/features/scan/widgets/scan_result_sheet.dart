@@ -8,6 +8,7 @@ import '../../../core/components/status_badge.dart';
 import '../../../core/components/step_list.dart';
 import '../../../core/components/action_button.dart';
 import '../../../core/format/format_helper.dart';
+import '../data/services/on_device_classifier_service.dart';
 import '../domain/models/scan_result.dart';
 
 class ScanResultSheetContent extends StatefulWidget {
@@ -39,7 +40,7 @@ class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
     super.dispose();
   }
 
-  bool get _isRackValid => RegExp(r'^[A-Z]$').hasMatch(_rackController.text);
+  bool get _isRackValid => RegExp(r'^[A-Z]{1,2}$').hasMatch(_rackController.text);
 
   void _handleSave() {
     if (_isSaved) return;
@@ -53,6 +54,8 @@ class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
 
   @override
   Widget build(BuildContext context) {
+    final isUnknown = widget.result.severity == ScanSeverity.unknown;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.pagePaddingX,
@@ -66,36 +69,52 @@ class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
           _DiagnosisHeader(result: widget.result),
           const SizedBox(height: AppSpacing.s4),
           _ConfidenceCard(result: widget.result),
-          const SizedBox(height: AppSpacing.sectionGap),
-          _VisualComparison(result: widget.result),
+          if (!isUnknown) ...[
+            const SizedBox(height: AppSpacing.sectionGap),
+            _VisualComparison(result: widget.result),
+          ],
           const SizedBox(height: AppSpacing.sectionGap),
           _MitigationCard(result: widget.result),
           const SizedBox(height: AppSpacing.sectionGap),
-          _LocationForm(
-            rackController: _rackController,
-            column: _column,
-            showError: _showError,
-            onRackChanged: () {
-              if (_showError) setState(() => _showError = false);
-            },
-            onColumnChanged: (value) => setState(() => _column = value),
-          ),
-          const SizedBox(height: AppSpacing.s4),
-          ActionButton(
-            label: _isSaved ? 'Sudah Disimpan ke Riwayat' : 'Simpan ke Riwayat Scan',
-            icon: _isSaved ? Icons.check_circle_rounded : Icons.bookmark_add_rounded,
-            variant: _isSaved ? ActionVariant.secondary : ActionVariant.primary,
-            fullWidth: true,
-            onPress: _isSaved ? null : _handleSave,
-          ),
-          const SizedBox(height: AppSpacing.s3),
-          ActionButton(
-            label: 'Scan Baglog Lainnya',
-            icon: Icons.photo_camera_rounded,
-            variant: ActionVariant.secondary,
-            fullWidth: true,
-            onPress: widget.onScanAgain,
-          ),
+          if (isUnknown)
+            ActionButton(
+              label: 'Foto Ulang',
+              icon: Icons.photo_camera_rounded,
+              variant: ActionVariant.primary,
+              fullWidth: true,
+              onPress: widget.onScanAgain,
+            )
+          else ...[
+            _LocationForm(
+              rackController: _rackController,
+              column: _column,
+              showError: _showError,
+              onRackChanged: () {
+                if (_showError) setState(() => _showError = false);
+              },
+              onColumnChanged: (value) => setState(() => _column = value),
+            ),
+            const SizedBox(height: AppSpacing.s4),
+            ActionButton(
+              label: _isSaved
+                  ? 'Sudah Disimpan ke Riwayat'
+                  : 'Simpan ke Riwayat Scan',
+              icon: _isSaved
+                  ? Icons.check_circle_rounded
+                  : Icons.bookmark_add_rounded,
+              variant: _isSaved ? ActionVariant.secondary : ActionVariant.primary,
+              fullWidth: true,
+              onPress: _isSaved ? null : _handleSave,
+            ),
+            const SizedBox(height: AppSpacing.s3),
+            ActionButton(
+              label: 'Scan Baglog Lainnya',
+              icon: Icons.photo_camera_rounded,
+              variant: ActionVariant.secondary,
+              fullWidth: true,
+              onPress: widget.onScanAgain,
+            ),
+          ],
         ],
       ),
     );
@@ -193,7 +212,7 @@ class _LocationForm extends StatelessWidget {
                       textCapitalization: TextCapitalization.characters,
                       inputFormatters: [
                         FilteringTextInputFormatter.allow(RegExp('[a-zA-Z]')),
-                        LengthLimitingTextInputFormatter(1),
+                        LengthLimitingTextInputFormatter(2),
                         _UpperCaseTextFormatter(),
                       ],
                       style: GoogleFonts.plusJakartaSans(
@@ -358,6 +377,8 @@ class _DiagnosisHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isUnknown = result.severity == ScanSeverity.unknown;
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -366,7 +387,7 @@ class _DiagnosisHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'HASIL DIAGNOSA VISUAL',
+                isUnknown ? 'HASIL PEMINDAIAN' : 'HASIL DIAGNOSA VISUAL',
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -384,15 +405,16 @@ class _DiagnosisHeader extends StatelessWidget {
                   color: AppColors.textPrimary,
                 ),
               ),
-              Text(
-                '(${result.scientificName})',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 14,
-                  fontStyle: FontStyle.italic,
-                  fontWeight: FontWeight.w400,
-                  color: AppColors.textSecondary,
+              if (result.scientificName.isNotEmpty)
+                Text(
+                  '(${result.scientificName})',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 14,
+                    fontStyle: FontStyle.italic,
+                    fontWeight: FontWeight.w400,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -400,21 +422,25 @@ class _DiagnosisHeader extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             StatusBadge(
-              label: result.severity == ScanSeverity.healthy
-                  ? 'Sehat Produktif'
-                  : result.severity == ScanSeverity.mustDiscard
-                      ? 'Harus Dibuang'
-                      : 'Bisa Diobati',
-              tone: result.severity == ScanSeverity.healthy
-                  ? StatusTone.success
-                  : result.severity == ScanSeverity.mustDiscard
-                      ? StatusTone.danger
-                      : StatusTone.warning,
+              label: isUnknown
+                  ? 'Tidak Teridentifikasi'
+                  : result.severity == ScanSeverity.healthy
+                      ? 'Sehat Produktif'
+                      : result.severity == ScanSeverity.mustDiscard
+                          ? 'Harus Dibuang'
+                          : 'Bisa Diobati',
+              tone: isUnknown
+                  ? StatusTone.neutral
+                  : result.severity == ScanSeverity.healthy
+                      ? StatusTone.success
+                      : result.severity == ScanSeverity.mustDiscard
+                          ? StatusTone.danger
+                          : StatusTone.warning,
               solid: true,
             ),
             const SizedBox(height: AppSpacing.s6),
             Text(
-              'Lokasi Infeksi',
+              isUnknown ? 'Tindakan' : 'Lokasi Infeksi',
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 12,
                 fontWeight: FontWeight.w400,
@@ -426,7 +452,9 @@ class _DiagnosisHeader extends StatelessWidget {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: AppColors.primary800,
+                color: isUnknown
+                    ? AppColors.textPrimary
+                    : AppColors.primary800,
               ),
             ),
           ],
@@ -441,9 +469,26 @@ class _ConfidenceCard extends StatelessWidget {
 
   const _ConfidenceCard({required this.result});
 
+  /// Skrining visual, bukan diagnosis: label diturunkan dari keyakinan model
+  /// supaya tidak menjanjikan akurasi yang tidak bisa diukur di aplikasi.
+  String get _qualityLabel {
+    if (result.confidence >= 0.85) return 'Keyakinan Tinggi';
+    if (result.confidence >= kMinDetectionConfidence) return 'Keyakinan Sedang';
+    return 'Keyakinan Rendah';
+  }
+
+  Color get _qualityColor {
+    if (result.confidence >= 0.85) return AppColors.success600;
+    if (result.confidence >= kMinDetectionConfidence) {
+      return AppColors.warning500;
+    }
+    return AppColors.danger600;
+  }
+
   @override
   Widget build(BuildContext context) {
     final percent = FormatHelper.persen(result.confidence * 100);
+    final qualityColor = _qualityColor;
 
     return NeuSurface(
       variant: NeuVariant.raised,
@@ -473,7 +518,7 @@ class _ConfidenceCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        'Tingkat Keyakinan $percent',
+                        'Skrining $percent',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
@@ -482,11 +527,11 @@ class _ConfidenceCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'Sangat Akurat',
+                      _qualityLabel,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.success600,
+                        color: qualityColor,
                       ),
                     ),
                   ],
