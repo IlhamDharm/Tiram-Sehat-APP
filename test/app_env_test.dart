@@ -28,4 +28,17 @@ API_URL_LOCAL="http://192.168.18.8:8000"
 ''');
     expect(AppEnv.baseUrl, 'http://192.168.18.8:8000');
   });
+
+  test('build release selalu memakai endpoint produksi meski .env di-set ke local', () {
+    AppEnv.forceReleaseModeForTesting = true;
+    AppEnv.loadFromString('''
+API_ENV=local
+API_BASE_URL=http://127.0.0.1:8000
+API_URL_ALWAYSDATA=https://pbl-inlet.alwaysdata.net
+API_URL_LOCAL=http://10.0.2.2:8000
+''');
+    expect(AppEnv.apiEnv, 'alwaysdata');
+    expect(AppEnv.baseUrl, 'https://pbl-inlet.alwaysdata.net');
+    expect(AppEnv.fallbackUrls, isEmpty);
+  });
 }

@@ -3,8 +3,11 @@ import 'package:flutter/services.dart' show rootBundle;
 
 /// Konfigurasi environment Flutter dari file `.env` di root project.
 ///
-/// Memudahkan switch antara backend `alwaysdata` dan `local` cukup dengan
-/// mengubah `API_ENV` / `API_URL_LOCAL` di `.env`.
+/// Pada mode debug/profile, memudahkan switch antara backend `alwaysdata` dan
+/// `local` cukup dengan mengubah `API_ENV` / `API_URL_LOCAL` di `.env`.
+/// Pada build release (`kReleaseMode`), aplikasi otomatis selalu memakai
+/// endpoint produksi (`API_URL_ALWAYSDATA`) sehingga setting `API_ENV=local`
+/// di `.env` tidak akan memengaruhi hasil build.
 class AppEnv {
   AppEnv._();
 
@@ -13,6 +16,12 @@ class AppEnv {
   static const String _dartDefineBaseUrl = String.fromEnvironment('API_BASE_URL');
 
   static final Map<String, String> _values = {};
+
+  /// Override khusus unit test untuk mensimulasikan `kReleaseMode`.
+  @visibleForTesting
+  static bool? forceReleaseModeForTesting;
+
+  static bool get _isReleaseMode => forceReleaseModeForTesting ?? kReleaseMode;
 
   /// Memuat file `.env` dari bundle asset. Aman dipanggil berulang kali.
   static Future<void> load({String assetPath = '.env'}) async {
@@ -45,14 +54,28 @@ class AppEnv {
   }
 
   /// Menghapus nilai yang dimuat (untuk keperluan test).
-  static void reset() => _values.clear();
+  static void reset() {
+    _values.clear();
+    forceReleaseModeForTesting = null;
+  }
 
   static String? get(String key) => _values[key];
 
-  static String get apiEnv => (_values['API_ENV'] ?? 'alwaysdata').toLowerCase();
+  static String get apiEnv {
+    if (_isReleaseMode) return 'alwaysdata';
+    return (_values['API_ENV'] ?? 'alwaysdata').toLowerCase();
+  }
 
   static String get baseUrl {
     if (_dartDefineBaseUrl.isNotEmpty) return _dartDefineBaseUrl;
+
+    if (_isReleaseMode) {
+      final alwaysDataUrl = _values['API_URL_ALWAYSDATA'];
+      if (alwaysDataUrl != null && alwaysDataUrl.isNotEmpty) {
+        return alwaysDataUrl;
+      }
+      return defaultAlwaysDataUrl;
+    }
 
     final directUrl = _values['API_BASE_URL'];
     if (directUrl != null && directUrl.isNotEmpty) return directUrl;
@@ -72,7 +95,9 @@ class AppEnv {
   }
 
   static List<String> get fallbackUrls {
-    if (_dartDefineBaseUrl.isNotEmpty || kIsWeb) return const [];
+    if (_isReleaseMode || _dartDefineBaseUrl.isNotEmpty || kIsWeb) {
+      return const [];
+    }
     if (apiEnv == 'local' &&
         defaultTargetPlatform == TargetPlatform.android &&
         baseUrl == defaultLocalUrl) {
