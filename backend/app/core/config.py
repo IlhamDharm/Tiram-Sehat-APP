@@ -39,7 +39,7 @@ class Settings(BaseSettings):
 
     # ── Local TFLite Model ───────────────────────────
     ML_MODEL_PATH: str = ""
-    ML_MODEL_VERSION: str = "mobilenetv2-end2end-v7"
+    ML_MODEL_VERSION: str = "mobilenetv2-end2end-v8"
 
     # ── CORS ─────────────────────────────────────────
     CORS_ORIGINS: str = "*"

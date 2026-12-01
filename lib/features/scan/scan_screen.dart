@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import '../../core/network/api_providers.dart';
 import '../../core/services/scan_api_service.dart';
 import '../history/presentation/providers/history_provider.dart';
 import 'data/services/offline_sync_manager.dart';
+import 'data/services/on_device_classifier_service.dart';
 import 'domain/models/scan_result.dart';
 import 'widgets/app_camera_preview.dart';
 import 'widgets/scan_viewfinder_screen.dart';
@@ -52,6 +54,15 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _initializeCamera();
+    unawaited(_warmUpOnDeviceModel());
+  }
+
+  Future<void> _warmUpOnDeviceModel() async {
+    try {
+      await OnDeviceClassifierService.init();
+    } catch (e) {
+      debugPrint('On-device TFLite warmup skipped: $e');
+    }
   }
 
   @override
@@ -220,20 +231,18 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
   }
 
   static Uint8List _generateSampleImageBytes() {
+    // 1x1 PNG valid (RFC 2083) sebagai fallback jika kamera emulator tidak
+    // mengembalikan bytes foto.
     return Uint8List.fromList([
-      0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01,
-      0x01, 0x01, 0x00, 0x48, 0x00, 0x48, 0x00, 0x00, 0xFF, 0xDB, 0x00, 0x43,
-      0x00, 0x08, 0x06, 0x06, 0x07, 0x06, 0x05, 0x08, 0x07, 0x07, 0x07, 0x09,
-      0x09, 0x08, 0x0A, 0x0C, 0x14, 0x0D, 0x0C, 0x0B, 0x0B, 0x0C, 0x19, 0x12,
-      0x13, 0x0F, 0x14, 0x1D, 0x1A, 0x1F, 0x1E, 0x1D, 0x1A, 0x1C, 0x1C, 0x20,
-      0x24, 0x2E, 0x27, 0x20, 0x22, 0x2C, 0x23, 0x1C, 0x1C, 0x28, 0x37, 0x29,
-      0x2C, 0x30, 0x31, 0x34, 0x34, 0x34, 0x1F, 0x27, 0x39, 0x3D, 0x38, 0x32,
-      0x3C, 0x2E, 0x33, 0x34, 0x32, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01,
-      0x00, 0x01, 0x01, 0x01, 0x11, 0x00, 0xFF, 0xC4, 0x00, 0x1F, 0x00, 0x00,
-      0x01, 0x05, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00,
-      0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
-      0x09, 0x0A, 0x0B, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F,
-      0x00, 0xBF, 0x80, 0xFF, 0xD9
+      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+      0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+      0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
+      0xDE, 0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41,
+      0x54, 0x08, 0xD7, 0x63, 0xF8, 0xCF, 0xC0, 0x00,
+      0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xDD, 0x8D,
+      0xB0, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E,
+      0x44, 0xAE, 0x42, 0x60, 0x82,
     ]);
   }
 
@@ -275,6 +284,34 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
     });
 
     try {
+      // Utamakan inferensi on-device TFLite v8 agar scan berjalan 100% offline.
+      final result = await OnDeviceClassifierService.classify(
+        imageBytes: bytes,
+        rack: 'Rak Kumbung',
+        column: 0,
+      );
+      if (!mounted || _phase != ScanPhase.analyzing) return;
+      setState(() {
+        _scanResult = result;
+        _phase = ScanPhase.result;
+      });
+      return;
+    } on FormatException catch (e) {
+      debugPrint('On-device image format error: $e');
+      if (!mounted) return;
+      setState(() {
+        _scanResult = null;
+        _scanError = 'Format gambar tidak valid atau rusak. Silakan ambil foto ulang.';
+        _phase = ScanPhase.result;
+      });
+      return;
+    } catch (onDeviceError) {
+      // Fallback ke backend hanya jika platform tidak mendukung runtime TFLite
+      // native (mis. Flutter Web) atau model on-device gagal dimuat.
+      debugPrint('On-device TFLite unavailable ($onDeviceError), trying backend fallback...');
+    }
+
+    try {
       final api = ref.read(apiClientProvider);
       final result = await ScanApiService.instance.predictImage(
         bytes: bytes,
@@ -289,12 +326,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
         _phase = ScanPhase.result;
       });
     } catch (e) {
-      debugPrint('Backend TFLite inference error: $e');
+      debugPrint('Backend TFLite fallback inference error: $e');
       if (!mounted) return;
       setState(() {
         _scanResult = null;
         _scanError =
-            'Gagal menganalisis gambar di server AI. Pastikan koneksi internet aktif dan server berjalan.';
+            'Gagal menganalisis gambar secara offline di perangkat maupun melalui server AI.';
         _phase = ScanPhase.result;
       });
     }
@@ -411,7 +448,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
                 child: Text(
                   isCloudSaved
                       ? 'Hasil scan disimpan ke Neon DB & Cloudinary (img_jamur)'
-                      : 'Gagal terhubung ke server. Hasil scan tersimpan di riwayat lokal',
+                      : 'Mode offline — hasil scan tersimpan di riwayat lokal',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,

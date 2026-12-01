@@ -11,6 +11,9 @@ class OfflineScanRecord {
   final String scientificName;
   final double confidence;
   final String severity;
+  final String? infectionLocation;
+  final String? mlLabel;
+  final String? modelVersion;
   final DateTime scannedAt;
   bool isSynced;
 
@@ -22,6 +25,9 @@ class OfflineScanRecord {
     required this.scientificName,
     required this.confidence,
     required this.severity,
+    this.infectionLocation,
+    this.mlLabel,
+    this.modelVersion,
     required this.scannedAt,
     this.isSynced = false,
   });
@@ -34,6 +40,9 @@ class OfflineScanRecord {
         'scientific_name': scientificName,
         'confidence': confidence,
         'severity': severity,
+        if (infectionLocation != null) 'infection_location': infectionLocation,
+        if (mlLabel != null) 'ml_label': mlLabel,
+        if (modelVersion != null) 'model_version': modelVersion,
         'scanned_at': scannedAt.toIso8601String(),
         'is_synced': isSynced,
       };
@@ -47,6 +56,9 @@ class OfflineScanRecord {
         scientificName: json['scientific_name'] as String,
         confidence: (json['confidence'] as num).toDouble(),
         severity: json['severity'] as String,
+        infectionLocation: json['infection_location'] as String?,
+        mlLabel: json['ml_label'] as String?,
+        modelVersion: json['model_version'] as String?,
         scannedAt: DateTime.parse(json['scanned_at'] as String),
         isSynced: json['is_synced'] as bool? ?? false,
       );
@@ -84,6 +96,9 @@ class OfflineSyncManager extends ChangeNotifier {
       scientificName: result.scientificName,
       confidence: result.confidence,
       severity: severityStr,
+      infectionLocation: result.infectionLocation,
+      mlLabel: result.mlLabel,
+      modelVersion: result.modelVersion,
       scannedAt: DateTime.now(),
       isSynced: false,
     );
@@ -113,6 +128,10 @@ class OfflineSyncManager extends ChangeNotifier {
           'scientific_name': item.scientificName,
           'confidence': item.confidence,
           'severity': item.severity,
+          if (item.infectionLocation != null)
+            'infection_location': item.infectionLocation,
+          if (item.mlLabel != null) 'ml_label': item.mlLabel,
+          if (item.modelVersion != null) 'model_version': item.modelVersion,
           'scan_method': 'camera',
           'scanned_at': item.scannedAt.toIso8601String(),
         };

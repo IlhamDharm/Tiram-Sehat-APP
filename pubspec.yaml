@@ -19,6 +19,8 @@ dependencies:
   http_parser: ^4.1.0
   pdf: ^3.11.1
   printing: ^5.13.2
+  tflite_flutter: ^0.12.1
+  image: ^4.13.1
 
 dev_dependencies:
   flutter_test:
