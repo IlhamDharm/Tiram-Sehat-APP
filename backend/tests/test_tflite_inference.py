@@ -11,6 +11,7 @@ from PIL import Image
 from app.core.exceptions import AppException
 from app.core.tflite_model import (
     DEFAULT_LABELS,
+    evaluate_dual_gate,
     is_model_loaded,
     load_model,
     predict_image_bytes,
@@ -122,6 +123,33 @@ class TfliteInferenceTests(unittest.TestCase):
         self.assertIn("/predict", paths)
         self.assertIn("/{scan_id}", paths)
         self.assertLess(paths.index("/predict"), paths.index("/{scan_id}"))
+
+
+class DualGateLogicTests(unittest.TestCase):
+    def test_gate1_rejects_non_baglog_when_detector_and_margin_low(self) -> None:
+        res = evaluate_dual_gate([0.45, 0.35, 0.20, 0.12])
+        self.assertFalse(res.is_baglog)
+        self.assertFalse(res.is_valid)
+        self.assertEqual(res.label, "non_baglog")
+        self.assertAlmostEqual(res.baglog_confidence or 0.0, 0.12, places=4)
+
+    def test_gate1_accepts_extreme_closeup_via_top1_and_margin(self) -> None:
+        res = evaluate_dual_gate([0.08, 0.78, 0.14, 0.10])
+        self.assertTrue(res.is_baglog)
+        self.assertTrue(res.is_valid)
+        self.assertEqual(res.label, "greenmold")
+
+    def test_gate2_returns_uncertain_when_conf_and_mold_sum_low(self) -> None:
+        res = evaluate_dual_gate([0.24, 0.30, 0.46, 0.72])
+        self.assertTrue(res.is_baglog)
+        self.assertFalse(res.is_valid)
+        self.assertEqual(res.status, "Tidak Yakin / Perlu Cek Manual")
+
+    def test_gate2_accepts_mold_when_total_mold_reaches_threshold(self) -> None:
+        res = evaluate_dual_gate([0.42, 0.25, 0.33, 0.65])
+        self.assertTrue(res.is_baglog)
+        self.assertTrue(res.is_valid)
+        self.assertEqual(res.label, "blackmold")
 
 
 if __name__ == "__main__":

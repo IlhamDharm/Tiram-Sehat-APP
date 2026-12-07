@@ -99,6 +99,63 @@
     ]
   },
   {
+    "ml_label": "greenmold",
+    "name": "Green Mold",
+    "scientific_name": "Trichoderma sp.",
+    "category": "jamur",
+    "severity": "treatable",
+    "location_hint": "Cincin & Leher Baglog",
+    "description": "Kontaminasi jamur hijau (Trichoderma sp.) pada permukaan atau leher baglog. Masih dapat ditangani melalui karantina dan tindakan kuratif.",
+    "steps": [
+      {
+        "step_order": 1,
+        "title": "Pindahkan ke Rak Karantina",
+        "description": "Segera pisahkan baglog dari rak utama kumbung untuk mencegah penularan spora via sirkulasi udara lembap."
+      },
+      {
+        "step_order": 2,
+        "title": "Kerik Lembut Spora Hijau",
+        "description": "Gunakan sendok makan bersih yang telah disterilkan alkohol 70%. Kerik hingga batas miselium putih yang masih segar."
+      },
+      {
+        "step_order": 3,
+        "title": "Oles Larutan Kapur Tohor (CaCO3)",
+        "description": "Oleskan pasta kapur tohor pekat atau fungisida nabati rebusan daun sirih ke bekas kerokan untuk menaikkan pH lokal."
+      },
+      {
+        "step_order": 4,
+        "title": "Observasi Pemulihan 48 Jam",
+        "description": "Jika miselium putih tumbuh menutupi bekas luka, baglog aman. Jika spora meluas, segera buang dari kumbung."
+      }
+    ]
+  },
+  {
+    "ml_label": "blackmold",
+    "name": "Black Mold",
+    "scientific_name": "Mucor sp. / Rhizopus sp.",
+    "category": "jamur",
+    "severity": "must_discard",
+    "location_hint": "Permukaan & Substrat Baglog",
+    "description": "Kontaminasi jamur hitam (Black Mold) dengan spora agresif yang cepat menyebar melalui udara. Wajib segera dibuang agar tidak menulari seisi kumbung.",
+    "steps": [
+      {
+        "step_order": 1,
+        "title": "Isolasi Segera dengan Plastik",
+        "description": "Tutup baglog rapat dengan plastik sebelum dipindahkan agar spora hitam tidak berterbangan di dalam kumbung."
+      },
+      {
+        "step_order": 2,
+        "title": "Musnahkan Jauh dari Kumbung",
+        "description": "Segera buang atau bakar jauh dari area budidaya kumbung. Jangan biarkan menumpuk di sekitar kumbung."
+      },
+      {
+        "step_order": 3,
+        "title": "Sterilisasi Rak Dudukan",
+        "description": "Semprot rak bekas baglog dengan cairan disinfektan atau alkohol 70% untuk mematikan sisa spora."
+      }
+    ]
+  },
+  {
     "ml_label": "green_mold",
     "name": "Green Mold",
     "scientific_name": "Trichoderma sp.",

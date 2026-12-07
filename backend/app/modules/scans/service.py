@@ -401,6 +401,76 @@ async def predict_scan_image(
     except RuntimeError as exc:
         raise AppException(503, "MODEL_UNAVAILABLE", str(exc)) from exc
 
+    if not prediction.is_baglog:
+        return {
+            "is_baglog": False,
+            "is_valid": False,
+            "status": prediction.status
+            or "Bukan Baglog — Arahkan kamera ke baglog jamur tiram",
+            "baglog_confidence": prediction.baglog_confidence,
+            "ml_label": "non_baglog",
+            "disease_id": None,
+            "diagnosis_name": "Bukan Baglog Jamur Tiram",
+            "scientific_name": "",
+            "description": (
+                "Objek yang dipindai tidak terdeteksi sebagai baglog jamur tiram. "
+                "Arahkan kamera tepat ke 1 baglog lalu ulangi pemindaian."
+            ),
+            "confidence": prediction.confidence,
+            "probabilities": prediction.probabilities,
+            "severity": "treatable",
+            "infection_location": "Objek Non-Baglog",
+            "model_version": prediction.model_version,
+            "steps": [
+                {
+                    "step_order": 1,
+                    "title": "Arahkan Kamera ke 1 Baglog",
+                    "description": (
+                        "Posisikan kamera pada jarak 15-30 cm tepat menghadap "
+                        "permukaan atau mulut baglog jamur tiram."
+                    ),
+                },
+            ],
+        }
+
+    if not prediction.is_valid:
+        return {
+            "is_baglog": True,
+            "is_valid": False,
+            "status": prediction.status or "Tidak Yakin / Perlu Cek Manual",
+            "baglog_confidence": prediction.baglog_confidence,
+            "ml_label": prediction.label,
+            "disease_id": None,
+            "diagnosis_name": "Tidak Yakin / Perlu Cek Manual",
+            "scientific_name": "",
+            "description": (
+                "Keyakinan model berada di bawah ambang aman. Periksa kondisi "
+                "baglog secara manual atau ulangi pemindaian."
+            ),
+            "confidence": prediction.confidence,
+            "probabilities": prediction.probabilities,
+            "severity": "treatable",
+            "infection_location": "Permukaan Baglog",
+            "model_version": prediction.model_version,
+            "steps": [
+                {
+                    "step_order": 1,
+                    "title": "Foto Ulang Lebih Jelas",
+                    "description": (
+                        "Dekatkan kamera ke area baglog yang dicurigai dan pastikan "
+                        "pencahayaan cukup terang."
+                    ),
+                },
+                {
+                    "step_order": 2,
+                    "title": "Lakukan Inspeksi Manual",
+                    "description": (
+                        "Periksa bau, warna miselium, dan kelembapan baglog secara langsung."
+                    ),
+                },
+            ],
+        }
+
     disease: dict[str, Any] | None = None
     db_steps: list[dict[str, Any]] = []
     try:
@@ -444,6 +514,10 @@ async def predict_scan_image(
     ]
 
     return {
+        "is_baglog": True,
+        "is_valid": True,
+        "status": prediction.status or prediction.label,
+        "baglog_confidence": prediction.baglog_confidence,
         "ml_label": prediction.label,
         "disease_id": str(disease["id"]) if disease else None,
         "diagnosis_name": (

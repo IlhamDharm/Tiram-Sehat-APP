@@ -11,6 +11,7 @@ import '../../core/network/api_providers.dart';
 import '../../core/services/scan_api_service.dart';
 import '../history/presentation/providers/history_provider.dart';
 import 'data/services/offline_sync_manager.dart';
+import 'data/services/on_device_classifier_service.dart';
 import 'domain/models/scan_result.dart';
 import 'widgets/app_camera_preview.dart';
 import 'widgets/scan_viewfinder_screen.dart';
@@ -275,26 +276,46 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
     });
 
     try {
-      final api = ref.read(apiClientProvider);
-      final result = await ScanApiService.instance.predictImage(
-        bytes: bytes,
-        api: api,
-        filename: 'scan_${DateTime.now().millisecondsSinceEpoch}.jpg',
-        rack: 'Rak Kumbung',
-        column: 0,
-      );
+      ScanResult result;
+      try {
+        result = await OnDeviceClassifierService.classify(
+          imageBytes: bytes,
+          rack: 'Rak Kumbung',
+          column: 0,
+        );
+      } on TfliteRuntimeUnavailableException catch (e) {
+        debugPrint('On-device TFLite tidak tersedia, fallback ke backend: $e');
+        final api = ref.read(apiClientProvider);
+        result = await ScanApiService.instance.predictImage(
+          bytes: bytes,
+          api: api,
+          filename: 'scan_${DateTime.now().millisecondsSinceEpoch}.jpg',
+          rack: 'Rak Kumbung',
+          column: 0,
+        );
+      }
+
       if (!mounted || _phase != ScanPhase.analyzing) return;
       setState(() {
         _scanResult = result;
         _phase = ScanPhase.result;
       });
-    } catch (e) {
-      debugPrint('Backend TFLite inference error: $e');
+    } on FormatException catch (e) {
+      debugPrint('Image decode error: $e');
       if (!mounted) return;
       setState(() {
         _scanResult = null;
         _scanError =
-            'Gagal menganalisis gambar di server AI. Pastikan koneksi internet aktif dan server berjalan.';
+            'Format gambar tidak dapat dibaca. Silakan ambil foto ulang.';
+        _phase = ScanPhase.result;
+      });
+    } catch (e) {
+      debugPrint('TFLite inference error: $e');
+      if (!mounted) return;
+      setState(() {
+        _scanResult = null;
+        _scanError =
+            'Gagal menganalisis gambar. Pastikan foto jelas atau koneksi server AI aktif.';
         _phase = ScanPhase.result;
       });
     }
@@ -475,6 +496,15 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
             onBack: widget.onBack,
           );
         }
+        if (!activeResult.isBaglog) {
+          return _NonBaglogRejectedView(
+            result: activeResult,
+            capturedBytes: _capturedBytes,
+            onRetry: _reset,
+            onPickGallery: _pickFromGallery,
+            onBack: widget.onBack,
+          );
+        }
         return _ResultView(
           result: activeResult,
           capturedBytes: _capturedBytes,
@@ -487,6 +517,151 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
               _handleSaveToHistory(activeResult, rack, column),
         );
     }
+  }
+}
+
+class _NonBaglogRejectedView extends StatelessWidget {
+  final ScanResult result;
+  final Uint8List? capturedBytes;
+  final VoidCallback onRetry;
+  final VoidCallback onPickGallery;
+  final VoidCallback onBack;
+
+  const _NonBaglogRejectedView({
+    required this.result,
+    this.capturedBytes,
+    required this.onRetry,
+    required this.onPickGallery,
+    required this.onBack,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final detPct = result.baglogConfidence != null
+        ? FormatHelper.persen(result.baglogConfidence! * 100)
+        : null;
+
+    return ColoredBox(
+      color: AppColors.primary800,
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.pagePaddingX),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(AppSpacing.s5),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (capturedBytes != null && capturedBytes!.isNotEmpty) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: SizedBox(
+                        height: 150,
+                        width: double.infinity,
+                        child: Image.memory(capturedBytes!, fit: BoxFit.cover),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.s4),
+                  ] else ...[
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: AppColors.danger100,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Icon(
+                        Icons.center_focus_weak_rounded,
+                        color: AppColors.danger600,
+                        size: 36,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.s3),
+                  ],
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.danger100,
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
+                    child: Text(
+                      'Objek Ditolak',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.danger600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.s3),
+                  Text(
+                    'Bukan Baglog Jamur Tiram',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.s2),
+                  Text(
+                    'Sistem tidak mendeteksi bentuk baglog jamur tiram pada foto ini. Arahkan kamera tepat ke 1 baglog (jarak 15–30 cm) lalu coba lagi.',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13.5,
+                      height: 1.45,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  if (detPct != null) ...[
+                    const SizedBox(height: AppSpacing.s3),
+                    Text(
+                      'Skor Deteksi Baglog: $detPct',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.s5),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: onRetry,
+                      icon: const Icon(Icons.photo_camera_rounded),
+                      label: const Text('Scan Ulang Baglog'),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.s2),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: onPickGallery,
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: const Text('Pilih Foto dari Galeri'),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.s1),
+                  TextButton(
+                    onPressed: onBack,
+                    child: const Text('Kembali ke Beranda'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -735,10 +910,15 @@ class _DetectionBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final displayTitle = result.scientificName.isNotEmpty
-        ? result.scientificName
-        : result.diagnosisName;
-    final badgeColor = _badgeColor;
+    final displayTitle = !result.isValidDiagnosis
+        ? 'Tidak Yakin / Perlu Cek Manual'
+        : result.scientificName.isNotEmpty
+            ? result.scientificName
+            : result.diagnosisName;
+    final badgeColor = !result.isValidDiagnosis
+        ? AppColors.warning500
+        : _badgeColor;
+    final prefix = !result.isValidDiagnosis ? '⚠' : _badgePrefix;
 
     return Center(
       child: Column(
@@ -760,7 +940,7 @@ class _DetectionBox extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppRadius.pill),
             ),
             child: Text(
-              '$_badgePrefix $displayTitle ${FormatHelper.persen(result.confidence * 100)}',
+              '$prefix $displayTitle ${FormatHelper.persen(result.confidence * 100)}',
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,

@@ -35,6 +35,13 @@ class ApiClient {
   String? get accessToken => _accessToken;
   String get activeBaseUrl => _activeBaseUrl;
 
+  Future<http.StreamedResponse> sendMultipart(
+    http.BaseRequest request, {
+    Duration timeout = const Duration(seconds: 30),
+  }) {
+    return _http.send(request).timeout(timeout);
+  }
+
   List<String> get _candidateBaseUrls => <String>{
         _activeBaseUrl,
         baseUrl,
