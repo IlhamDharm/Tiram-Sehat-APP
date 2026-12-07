@@ -32,6 +32,7 @@ class OnDeviceClassifierService {
 
   /// Memuat model lebih awal agar scan pertama tidak menunggu inisialisasi.
   static Future<void> warmup() async {
+    if (kIsWeb) return;
     try {
       await TfliteClassifier.instance.load();
     } catch (e) {

@@ -81,7 +81,7 @@ class OfflineSyncManager extends ChangeNotifier {
 
     final record = OfflineScanRecord(
       id: result.id,
-      rakCode: locationCode.isNotEmpty ? locationCode : '1-1-1-1',
+      rakCode: locationCode.isNotEmpty ? locationCode : '1-1-A-1',
       columnNo: result.location?.kolom ?? result.column,
       diagnosisName: result.diagnosisName,
       scientificName: result.scientificName,
@@ -114,7 +114,8 @@ class OfflineSyncManager extends ChangeNotifier {
           'rak_id': item.rakCode,
           if (location != null) 'kumbung_no': location.kumbung,
           if (location != null) 'rak_no': location.rak,
-          'row_no': location?.baris ?? 1,
+          if (location != null) 'baris': location.normalizedBaris,
+          'row_no': location?.barisNumber ?? 1,
           'column_no': location?.kolom ?? item.columnNo,
           'diagnosis_name': item.diagnosisName,
           'scientific_name': item.scientificName,

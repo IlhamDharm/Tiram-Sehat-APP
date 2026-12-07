@@ -13,7 +13,7 @@ async def create_scan(conn: AsyncConnection, data: dict) -> dict | None:
     cur = await conn.execute(
         """
         INSERT INTO scans (
-            user_id, rak_id, row_no, column_no, batch_id,
+            user_id, rak_id, row_no, baris, column_no, batch_id,
             disease_id, diagnosis_name, scientific_name,
             confidence, infection_location, severity,
             scan_method, image_public_id, image_url,
@@ -22,7 +22,7 @@ async def create_scan(conn: AsyncConnection, data: dict) -> dict | None:
             scanned_at, inference_status,
             ml_label, model_version
         ) VALUES (
-            %(user_id)s, %(rak_id)s, %(row_no)s, %(column_no)s, %(batch_id)s,
+            %(user_id)s, %(rak_id)s, %(row_no)s, %(baris)s, %(column_no)s, %(batch_id)s,
             %(disease_id)s, %(diagnosis_name)s, %(scientific_name)s,
             %(confidence)s, %(infection_location)s, %(severity)s,
             %(scan_method)s, %(image_public_id)s, %(image_url)s,
@@ -93,8 +93,17 @@ _SCAN_WITH_LOCATION_SELECT = """
     SELECT s.*,
            r.code AS rak_code,
            r.rak AS rak_no,
+           COALESCE(r.baris, s.baris, s.row_no::text) AS baris,
+           COALESCE(r.kolom, s.column_no) AS kolom,
+           k.code AS kumbung_code,
            k.code AS kumbung_no,
-           concat_ws('-', k.code, r.rak, s.row_no, s.column_no) AS location_code
+           concat_ws(
+               '-',
+               k.code,
+               r.rak,
+               COALESCE(r.baris, s.baris, s.row_no::text),
+               COALESCE(r.kolom, s.column_no)
+           ) AS location_code
     FROM scans s
     LEFT JOIN raks r ON r.id = s.rak_id
     LEFT JOIN kumbungs k ON k.id = r.kumbung_id

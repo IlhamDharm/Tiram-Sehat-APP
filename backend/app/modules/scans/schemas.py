@@ -19,10 +19,13 @@ class ScanStepOut(BaseModel):
 
 
 class CreateScanRequest(BaseModel):
-    # Lokasi baru: <KUMBUNG>-<RAK>-<BARIS>-<KOLOM>, seluruhnya angka.
+    # Lokasi: kumbung aktif + rak (angka) + baris (huruf A-Z) + kolom (angka).
+    kumbung_id: str | None = None
+    kumbung_code: str | None = None
     kumbung_no: int | None = Field(None, ge=1)
     rak_no: int | None = Field(None, ge=1)
-    row_no: int = Field(1, ge=1)
+    baris: str | None = Field(None, min_length=1, max_length=4)
+    row_no: int | str = 1
     # Dipertahankan untuk kompatibilitas payload lama.
     rak_id: str | None = None
     column_no: int = Field(..., ge=1)
@@ -49,10 +52,15 @@ class CreateScanRequest(BaseModel):
 
     @model_validator(mode="after")
     def _require_location(self) -> "CreateScanRequest":
-        has_numeric = self.kumbung_no is not None and self.rak_no is not None
-        if not has_numeric and not (self.rak_id or "").strip():
+        has_kumbung = (
+            self.kumbung_no is not None
+            or bool((self.kumbung_code or "").strip())
+            or bool((self.kumbung_id or "").strip())
+        )
+        has_parts = self.rak_no is not None and has_kumbung
+        if not has_parts and not (self.rak_id or "").strip():
             raise ValueError(
-                "Lokasi wajib diisi: kumbung_no + rak_no atau rak_id"
+                "Lokasi wajib diisi: kumbung + rak_no atau rak_id"
             )
         return self
 
@@ -95,8 +103,11 @@ class ScanOut(BaseModel):
     baglog_id: str | None = None
     rak_id: str
     rak_code: str | None = None
-    rak_no: int | None = None
-    kumbung_no: int | None = None
+    rak_no: int | str | None = None
+    kumbung_code: str | None = None
+    kumbung_no: int | str | None = None
+    baris: str | None = None
+    kolom: int | None = None
     row_no: int | None = None
     column_no: int
     location_code: str | None = None

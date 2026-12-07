@@ -135,10 +135,13 @@ class ScanApiService {
     required Uint8List bytes,
     ApiClient? api,
     String filename = 'scan.jpg',
-    String rack = '1-1-1-1',
+    String rack = '1-1-A-1',
     int column = 1,
+    String? kumbungId,
+    String? kumbungCode,
     int? kumbungNo,
     int? rakNo,
+    String? baris,
     int? rowNo,
     String? diagnosisName,
     String? scientificName,
@@ -195,8 +198,12 @@ class ScanApiService {
 
     final body = <String, dynamic>{
       'rak_id': rack,
+      if (kumbungId != null && kumbungId.isNotEmpty) 'kumbung_id': kumbungId,
+      if (kumbungCode != null && kumbungCode.isNotEmpty)
+        'kumbung_code': kumbungCode,
       if (kumbungNo != null) 'kumbung_no': kumbungNo,
       if (rakNo != null) 'rak_no': rakNo,
+      if (baris != null && baris.isNotEmpty) 'baris': baris,
       'row_no': rowNo ?? 1,
       'column_no': column,
       'diagnosis_name': diagnosisName,
@@ -234,8 +241,11 @@ class ScanApiService {
     required ApiClient api,
     required String rack,
     required int column,
+    String? kumbungId,
+    String? kumbungCode,
     int? kumbungNo,
     int? rakNo,
+    String? baris,
     int? rowNo,
     required String diagnosisName,
     String? scientificName,
@@ -251,8 +261,12 @@ class ScanApiService {
 
     final body = <String, dynamic>{
       'rak_id': rack,
+      if (kumbungId != null && kumbungId.isNotEmpty) 'kumbung_id': kumbungId,
+      if (kumbungCode != null && kumbungCode.isNotEmpty)
+        'kumbung_code': kumbungCode,
       if (kumbungNo != null) 'kumbung_no': kumbungNo,
       if (rakNo != null) 'rak_no': rakNo,
+      if (baris != null && baris.isNotEmpty) 'baris': baris,
       'row_no': rowNo ?? 1,
       'column_no': column,
       'diagnosis_name': diagnosisName,
@@ -401,8 +415,9 @@ class ScanApiService {
 
   String _formatRackLabel(String? rawRack) {
     final trimmed = rawRack?.trim() ?? '';
-    if (trimmed.isEmpty) return '1-1-1-1';
-    if (BaglogLocation.tryParseValid(trimmed) != null) return trimmed;
+    if (trimmed.isEmpty) return '1-1-A-1';
+    final parsed = BaglogLocation.tryParseValid(trimmed);
+    if (parsed != null) return parsed.code;
     if (trimmed.toLowerCase().startsWith('rak')) return trimmed;
     return 'Rak Kumbung ${trimmed.toUpperCase()}';
   }

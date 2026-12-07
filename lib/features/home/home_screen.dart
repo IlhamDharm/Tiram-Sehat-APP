@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../core/network/api_providers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/components/neu_surface.dart';
 import '../../core/components/section_card.dart';
@@ -305,11 +306,13 @@ class _HomeErrorState extends StatelessWidget {
   }
 }
 
-class _HomeGreetingHeader extends StatelessWidget {
+class _HomeGreetingHeader extends ConsumerWidget {
   const _HomeGreetingHeader();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activeKumbung = ref.watch(activeKumbungProvider);
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -327,7 +330,7 @@ class _HomeGreetingHeader extends StatelessWidget {
               ),
               const SizedBox(height: 3),
               Text(
-                'Kumbung Blok A',
+                activeKumbung.name,
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 26,
                   fontWeight: FontWeight.w700,

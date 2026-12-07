@@ -53,7 +53,7 @@ class ScanResult {
     this.description,
   });
 
-  /// Mengembalikan kode lokasi baglog (misal `1-2-3-4`) bila tersedia.
+  /// Mengembalikan kode lokasi baglog (misal `1-2-A-4`) bila tersedia.
   String get locationCode {
     if (location != null && location!.isValid) return location!.code;
     final parsed = BaglogLocation.tryParseValid(rack);

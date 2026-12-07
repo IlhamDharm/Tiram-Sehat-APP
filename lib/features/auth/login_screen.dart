@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/config/active_kumbung.dart';
 import '../../core/network/api_providers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/components/neu_surface.dart';
@@ -237,6 +238,11 @@ class _LoginScreenState extends State<LoginScreen>
           }
           if (refreshToken != null && refreshToken.isNotEmpty) {
             container.read(refreshTokenProvider.notifier).state = refreshToken;
+          }
+          final userMap = res.data['user'];
+          if (userMap is Map<String, dynamic>) {
+            container.read(activeKumbungProvider.notifier).state =
+                ActiveKumbung.fromUserJson(userMap);
           }
           setState(() => _isLoading = false);
           _completeLogin();

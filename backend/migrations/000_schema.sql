@@ -75,8 +75,10 @@ CREATE TABLE IF NOT EXISTS user_kumbung_assignments (
 CREATE TABLE IF NOT EXISTS raks (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     kumbung_id    UUID NOT NULL REFERENCES kumbungs(id) ON DELETE CASCADE,
-    code          TEXT NOT NULL,                 -- Kode internal rak, mis. 2
+    code          TEXT NOT NULL,                 -- Kode lokasi rak, mis. 2-A-4
     rak           TEXT,                          -- Nomor rak di dalam kumbung, mis. 2
+    baris         TEXT,                          -- Huruf baris di dalam rak, mis. A
+    kolom         INTEGER,                       -- Nomor kolom di dalam baris, mis. 4
     column_count  INTEGER NOT NULL DEFAULT 8,
     capacity      INTEGER,
     is_active     BOOLEAN NOT NULL DEFAULT TRUE,
@@ -178,6 +180,7 @@ CREATE TABLE IF NOT EXISTS scans (
     baglog_id          UUID REFERENCES baglogs(id) ON DELETE SET NULL,
     rak_id             UUID NOT NULL REFERENCES raks(id) ON DELETE CASCADE,
     row_no             INTEGER NOT NULL DEFAULT 1,   -- Nomor baris di dalam rak
+    baris              TEXT,                         -- Huruf baris di dalam rak (A-Z)
     column_no          INTEGER NOT NULL,             -- Nomor kolom di dalam baris
     batch_id           UUID REFERENCES baglog_batches(id) ON DELETE SET NULL,
     disease_id         UUID REFERENCES diseases(id) ON DELETE SET NULL,
@@ -296,6 +299,7 @@ CREATE INDEX IF NOT EXISTS idx_refresh_user            ON refresh_tokens(user_id
 CREATE INDEX IF NOT EXISTS idx_assignments_user       ON user_kumbung_assignments(user_id);
 CREATE INDEX IF NOT EXISTS idx_assignments_kumbung    ON user_kumbung_assignments(kumbung_id);
 CREATE INDEX IF NOT EXISTS idx_raks_kumbung           ON raks(kumbung_id);
+CREATE INDEX IF NOT EXISTS idx_raks_location          ON raks(kumbung_id, rak, baris, kolom);
 CREATE INDEX IF NOT EXISTS idx_batches_kumbung        ON baglog_batches(kumbung_id);
 CREATE INDEX IF NOT EXISTS idx_batches_status         ON baglog_batches(status);
 CREATE INDEX IF NOT EXISTS idx_baglogs_batch           ON baglogs(batch_id);

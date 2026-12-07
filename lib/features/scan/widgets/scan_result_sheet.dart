@@ -16,6 +16,8 @@ class ScanResultSheetContent extends StatefulWidget {
   final ScanResult result;
   final Uint8List? capturedBytes;
   final ScrollController? scrollController;
+  final int activeKumbungNumber;
+  final String activeKumbungName;
   final void Function(BaglogLocation location) onSaveToHistory;
   final VoidCallback onScanAgain;
 
@@ -24,6 +26,8 @@ class ScanResultSheetContent extends StatefulWidget {
     required this.result,
     this.capturedBytes,
     this.scrollController,
+    this.activeKumbungNumber = 1,
+    this.activeKumbungName = 'Kumbung Blok A',
     required this.onSaveToHistory,
     required this.onScanAgain,
   });
@@ -33,7 +37,6 @@ class ScanResultSheetContent extends StatefulWidget {
 }
 
 class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
-  final TextEditingController _kumbungController = TextEditingController();
   final TextEditingController _rakController = TextEditingController();
   final TextEditingController _barisController = TextEditingController();
   final TextEditingController _kolomController = TextEditingController();
@@ -42,29 +45,33 @@ class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
 
   @override
   void dispose() {
-    _kumbungController.dispose();
     _rakController.dispose();
     _barisController.dispose();
     _kolomController.dispose();
     super.dispose();
   }
 
-  int? _parsePart(TextEditingController controller) {
+  int? _parseNumber(TextEditingController controller) {
     final value = int.tryParse(controller.text.trim());
     if (value == null || value < 1) return null;
     return value;
   }
 
+  String? _parseBaris(TextEditingController controller) {
+    final value = controller.text.trim().toUpperCase();
+    if (!BaglogLocation.isValidBaris(value)) return null;
+    return value;
+  }
+
   BaglogLocation? get _previewLocation {
-    final kumbung = _parsePart(_kumbungController);
-    final rak = _parsePart(_rakController);
-    final baris = _parsePart(_barisController);
-    final kolom = _parsePart(_kolomController);
-    if (kumbung == null || rak == null || baris == null || kolom == null) {
+    final rak = _parseNumber(_rakController);
+    final baris = _parseBaris(_barisController);
+    final kolom = _parseNumber(_kolomController);
+    if (rak == null || baris == null || kolom == null) {
       return null;
     }
     return BaglogLocation(
-      kumbung: kumbung,
+      kumbung: widget.activeKumbungNumber,
       rak: rak,
       baris: baris,
       kolom: kolom,
@@ -120,10 +127,11 @@ class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
             _MitigationCard(result: widget.result),
             const SizedBox(height: AppSpacing.sectionGap),
             _LocationForm(
-              kumbungController: _kumbungController,
               rakController: _rakController,
               barisController: _barisController,
               kolomController: _kolomController,
+              activeKumbungNumber: widget.activeKumbungNumber,
+              activeKumbungName: widget.activeKumbungName,
               showError: _showError,
               previewCode: _previewLocation?.code,
               onInputChanged: () {
@@ -160,38 +168,42 @@ class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
 }
 
 class _LocationForm extends StatelessWidget {
-  final TextEditingController kumbungController;
   final TextEditingController rakController;
   final TextEditingController barisController;
   final TextEditingController kolomController;
+  final int activeKumbungNumber;
+  final String activeKumbungName;
   final bool showError;
   final String? previewCode;
   final VoidCallback onInputChanged;
 
   const _LocationForm({
-    required this.kumbungController,
     required this.rakController,
     required this.barisController,
     required this.kolomController,
+    required this.activeKumbungNumber,
+    required this.activeKumbungName,
     required this.showError,
     required this.previewCode,
     required this.onInputChanged,
   });
 
-  bool _isValid(TextEditingController controller) {
+  bool _isValidNumber(TextEditingController controller) {
     final value = int.tryParse(controller.text.trim());
     return value != null && value >= 1;
   }
 
+  bool _isValidBaris(TextEditingController controller) =>
+      BaglogLocation.isValidBaris(controller.text);
+
   String get _errorMessage =>
-      'Kumbung, rak, baris, dan kolom wajib diisi dengan angka (minimal 1).';
+      'Rak (angka), baris (huruf A-Z), dan kolom (angka) wajib diisi.';
 
   @override
   Widget build(BuildContext context) {
-    final kumbungError = showError && !_isValid(kumbungController);
-    final rakError = showError && !_isValid(rakController);
-    final barisError = showError && !_isValid(barisController);
-    final kolomError = showError && !_isValid(kolomController);
+    final rakError = showError && !_isValidNumber(rakController);
+    final barisError = showError && !_isValidBaris(barisController);
+    final kolomError = showError && !_isValidNumber(kolomController);
 
     return NeuSurface(
       variant: NeuVariant.raised,
@@ -201,6 +213,7 @@ class _LocationForm extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
                 width: 36,
@@ -220,17 +233,43 @@ class _LocationForm extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Lokasi Baglog',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
+                    Row(
+                      children: [
+                        Text(
+                          'Lokasi Baglog',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.s2),
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary100,
+                              borderRadius: BorderRadius.circular(AppRadius.pill),
+                            ),
+                            child: Text(
+                              activeKumbungName,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Text(
-                      'Isi kumbung, rak, baris, dan kolom sebelum menyimpan.',
+                      'Isi rak, baris, dan kolom sebelum menyimpan.',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         fontWeight: FontWeight.w400,
@@ -240,6 +279,7 @@ class _LocationForm extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: AppSpacing.s2),
               const _RequiredBadge(),
             ],
           ),
@@ -247,16 +287,6 @@ class _LocationForm extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: _LocationField(
-                  label: 'Kumbung',
-                  controller: kumbungController,
-                  hint: '1',
-                  hasError: kumbungError,
-                  onChanged: onInputChanged,
-                ),
-              ),
-              const _FieldSeparator(),
               Expanded(
                 child: _LocationField(
                   label: 'Rak',
@@ -271,8 +301,9 @@ class _LocationForm extends StatelessWidget {
                 child: _LocationField(
                   label: 'Baris',
                   controller: barisController,
-                  hint: '3',
+                  hint: 'A',
                   hasError: barisError,
+                  isLetter: true,
                   onChanged: onInputChanged,
                 ),
               ),
@@ -314,7 +345,7 @@ class _LocationForm extends StatelessWidget {
                 Text(
                   previewCode != null
                       ? 'Kode Lokasi: $previewCode'
-                      : 'Contoh format: 1-2-3-4',
+                      : 'Contoh format: $activeKumbungNumber-2-A-4',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12,
                     fontWeight: previewCode != null
@@ -392,6 +423,7 @@ class _LocationField extends StatelessWidget {
   final TextEditingController controller;
   final String hint;
   final bool hasError;
+  final bool isLetter;
   final VoidCallback onChanged;
 
   const _LocationField({
@@ -399,6 +431,7 @@ class _LocationField extends StatelessWidget {
     required this.controller,
     required this.hint,
     required this.hasError,
+    this.isLetter = false,
     required this.onChanged,
   });
 
@@ -413,11 +446,20 @@ class _LocationField extends StatelessWidget {
           controller: controller,
           onChanged: (_) => onChanged(),
           textAlign: TextAlign.center,
-          keyboardType: TextInputType.number,
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-            LengthLimitingTextInputFormatter(3),
-          ],
+          textCapitalization: isLetter
+              ? TextCapitalization.characters
+              : TextCapitalization.none,
+          keyboardType: isLetter ? TextInputType.text : TextInputType.number,
+          inputFormatters: isLetter
+              ? [
+                  FilteringTextInputFormatter.allow(RegExp('[a-zA-Z]')),
+                  LengthLimitingTextInputFormatter(1),
+                  _UpperCaseTextFormatter(),
+                ]
+              : [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(3),
+                ],
           style: GoogleFonts.plusJakartaSans(
             fontSize: 20,
             fontWeight: FontWeight.w700,
@@ -441,6 +483,16 @@ class _LocationField extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+class _UpperCaseTextFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    return newValue.copyWith(text: newValue.text.toUpperCase());
   }
 }
 
