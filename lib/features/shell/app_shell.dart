@@ -7,6 +7,7 @@ import '../../core/theme/tokens.dart';
 import '../../core/components/app_header.dart';
 import '../../core/components/bottom_nav.dart';
 import '../home/home_screen.dart';
+import '../home/presentation/providers/home_provider.dart';
 import '../scan/scan_screen.dart';
 import '../harvest/harvest_screen.dart';
 import '../history/history_screen.dart';
@@ -107,6 +108,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     if (!mounted) return;
     ref.read(authTokenProvider.notifier).state = null;
     ref.read(refreshTokenProvider.notifier).state = null;
+    ref.read(localKumbungTotalProvider.notifier).state = null;
     ref.read(historySyncStatusProvider.notifier).state = HistorySyncStatus.idle;
 
     Navigator.of(context).pushAndRemoveUntil(

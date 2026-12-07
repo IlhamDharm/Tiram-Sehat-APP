@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_MODEL_PATH = (
     Path(__file__).resolve().parents[2]
     / "model"
-    / "tiramsehat_mobilenetv2_end2end.tflite"
+    / "tiramsehat_mobilenetv2.tflite"
 )
 DEFAULT_LABELS: tuple[str, ...] = ("blackmold", "greenmold", "healthy")
 

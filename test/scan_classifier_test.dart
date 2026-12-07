@@ -2,23 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:tiram_sehat/core/components/status_badge.dart';
-import 'package:tiram_sehat/features/scan/data/services/on_device_classifier_service.dart';
-import 'package:tiram_sehat/features/scan/data/services/tflite_classifier.dart';
 import 'package:tiram_sehat/features/scan/domain/models/scan_result.dart';
 import 'package:tiram_sehat/features/scan/widgets/scan_result_sheet.dart';
-
-RawPrediction _prediction(List<double> probabilities) {
-  var best = 0;
-  for (var i = 1; i < probabilities.length; i++) {
-    if (probabilities[i] > probabilities[best]) best = i;
-  }
-  const labels = ['Healthy', 'Mixed_Infected', 'Single_Infected'];
-  return RawPrediction(
-    label: labels[best],
-    confidence: probabilities[best],
-    probabilities: probabilities,
-  );
-}
 
 ScanResult _result({
   required ScanSeverity severity,
@@ -46,75 +31,6 @@ ScanResult _result({
 void main() {
   setUpAll(() {
     GoogleFonts.config.allowRuntimeFetching = false;
-  });
-
-  group('Normalisasi output model', () {
-    test('probabilitas yang sudah normal dilewat apa adanya', () {
-      const probabilities = [0.70, 0.20, 0.10];
-      expect(TfliteClassifier.normalize(probabilities), probabilities);
-    });
-
-    test('logit diubah menjadi softmax berjumlah 1', () {
-      final normalized = TfliteClassifier.normalize(const [-1.0, 0.0, 1.0]);
-
-      expect(normalized.fold<double>(0, (sum, v) => sum + v),
-          closeTo(1.0, 1e-6));
-      expect(normalized.every((v) => v > 0), isTrue);
-      expect(normalized[2], greaterThan(normalized[1]));
-      expect(normalized[1], greaterThan(normalized[0]));
-    });
-  });
-
-  group('Ambang penerimaan deteksi', () {
-    test('diterima bila yakin dan unggul jelas atas kelas kedua', () {
-      expect(
-        OnDeviceClassifierService.isAccepted(
-          _prediction(const [0.92, 0.05, 0.03]),
-        ),
-        isTrue,
-      );
-    });
-
-    test('ditolak bila keyakinan di bawah 0.60', () {
-      expect(
-        OnDeviceClassifierService.isAccepted(
-          _prediction(const [0.55, 0.30, 0.15]),
-        ),
-        isFalse,
-      );
-    });
-
-    test('ditolak bila selisih dua kelas teratas di bawah 0.15', () {
-      expect(
-        OnDeviceClassifierService.isAccepted(
-          _prediction(const [0.62, 0.55, 0.10]),
-        ),
-        isFalse,
-      );
-    });
-
-    test('hanya satu kelas tersedia tetap dinilai dari keyakinan', () {
-      expect(
-        OnDeviceClassifierService.isAccepted(
-          RawPrediction(
-            label: 'Healthy',
-            confidence: 0.80,
-            probabilities: const [0.80],
-          ),
-        ),
-        isTrue,
-      );
-      expect(
-        OnDeviceClassifierService.isAccepted(
-          RawPrediction(
-            label: 'Healthy',
-            confidence: 0.40,
-            probabilities: const [0.40],
-          ),
-        ),
-        isFalse,
-      );
-    });
   });
 
   group('Sheet hasil scan', () {

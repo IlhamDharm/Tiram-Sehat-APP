@@ -22,22 +22,33 @@ final historySyncStatusProvider = StateProvider<HistorySyncStatus>(
   (ref) => HistorySyncStatus.idle,
 );
 
+/// Dinaikkan setiap kali mutasi scan/riwayat berhasil dikirim ke server
+/// sehingga ringkasan Beranda ikut menyegarkan data dari backend.
+final scanMutationTickProvider = StateProvider<int>((ref) => 0);
+
 final historyControllerProvider =
     StateNotifierProvider<HistoryController, List<HistoryItem>>((ref) {
-      return HistoryController(
-        ref.watch(historyRepositoryProvider),
-        api: ref.watch(apiClientProvider),
-      );
-    });
+  return HistoryController(
+    ref.watch(historyRepositoryProvider),
+    api: ref.watch(apiClientProvider),
+    onRemoteMutated: () {
+      ref.read(scanMutationTickProvider.notifier).state++;
+    },
+  );
+});
 
 /// Menyimpan daftar riwayat di satu tempat agar hasil scan dari fitur Scan
 /// dan inspeksi manual langsung muncul di tab Riwayat.
 class HistoryController extends StateNotifier<List<HistoryItem>> {
-  HistoryController(this._repository, {this.api})
-    : super(_repository.getHistory());
+  HistoryController(
+    this._repository, {
+    this.api,
+    this.onRemoteMutated,
+  }) : super(_repository.getHistory());
 
   final HistoryRepository _repository;
   final ApiClient? api;
+  final void Function()? onRemoteMutated;
 
   void refresh() => state = _repository.getHistory();
 
@@ -125,7 +136,7 @@ class HistoryController extends StateNotifier<List<HistoryItem>> {
 
   /// Menandai tindakan lanjut selesai. Temuan yang harus dibuang berpindah ke
   /// arsip; temuan yang bisa diobati berpindah ke bagian pulih.
-  void markHandled(HistoryItem item) {
+  Future<void> markHandled(HistoryItem item) async {
     final shouldArchive = item.badge == 'Harus Dibuang';
     final isAlreadyRecovered =
         item.category == HistorySectionCategory.recovered;
@@ -171,12 +182,15 @@ class HistoryController extends StateNotifier<List<HistoryItem>> {
     ];
 
     if (!_isLocalOnlyId(item.id) && api != null && api!.hasToken) {
-      ScanApiService.instance.updateScanStatus(
+      final ok = await ScanApiService.instance.updateScanStatus(
         item.id,
         status: remoteStatus,
         note: nextStatus,
         api: api,
       );
+      if (ok) {
+        onRemoteMutated?.call();
+      }
     }
   }
 
@@ -196,7 +210,10 @@ class HistoryController extends StateNotifier<List<HistoryItem>> {
     state = state.where((item) => item.id != id).toList();
 
     if (!_isLocalOnlyId(id) && api != null && api!.hasToken) {
-      await ScanApiService.instance.deleteScan(id, api: api);
+      final ok = await ScanApiService.instance.deleteScan(id, api: api);
+      if (ok) {
+        onRemoteMutated?.call();
+      }
     }
   }
 }

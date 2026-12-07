@@ -9,4 +9,14 @@ class HomeRepository {
   Future<HomeSummary> getSummary({DateTime? date}) async {
     return await _remote.getSummary(date: date);
   }
+
+  Future<HomeSummary> updateBaglogTotal({
+    required int totalBaglog,
+    String? kumbungId,
+  }) async {
+    return await _remote.updateBaglogTotal(
+      totalBaglog: totalBaglog,
+      kumbungId: kumbungId,
+    );
+  }
 }

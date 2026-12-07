@@ -1,187 +1,289 @@
 import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-
 import '../../domain/models/scan_result.dart';
-import 'tflite_classifier.dart';
+import 'tflite_runner.dart';
 
-/// Ambang penerimaan hasil deteksi. Model di bawah ini dianggap ragu dan
-/// hasilnya ditolak, bukan dipaksa masuk ke salah satu kelas.
-const double kMinDetectionConfidence = 0.60;
+class PredictionResult {
+  final String label;
+  final double confidence;
+  final Map<String, double> probabilities;
 
-/// Selisih minimal antara kelas terbaik dan kelas kedua. Tanpa syarat ini
-/// model yang hampir seri antara dua kelas tetap dianggap ragu.
-const double kMinDetectionMargin = 0.15;
+  const PredictionResult({
+    required this.label,
+    required this.confidence,
+    required this.probabilities,
+  });
+}
 
+/// Layanan klasifikasi baglog jamur tiram 100% offline langsung di perangkat
+/// menggunakan model TFLite MobileNetV2 end-to-end v8 (`416x416x3` -> 3 kelas).
 class OnDeviceClassifierService {
-  static List<dynamic>? _cachedDiseases;
+  static const String modelAssetPath =
+      'assets/models/tiramsehat_mobilenetv2.tflite';
+  static const String labelsAssetPath = 'assets/models/labels.json';
+  static const String diseasesAssetPath = 'assets/models/diseases.json';
+  static const String modelVersion = 'mobilenetv2-end2end-v8';
 
-  /// Memuat katalog penyakit offline dari aset.
-  static Future<void> init() async {
-    if (_cachedDiseases != null) return;
+  static const List<String> defaultLabels = [
+    'blackmold',
+    'greenmold',
+    'healthy',
+  ];
+
+  static List<dynamic>? _cachedDiseases;
+  static List<String>? _cachedLabels;
+  static TfliteRunner? _runner;
+  static Future<void>? _metadataInitFuture;
+  static Future<TfliteRunner>? _runnerInitFuture;
+
+  /// Apakah interpreter TFLite on-device sudah siap di memori.
+  static bool get isModelReady => _runner != null;
+
+  /// Memuat metadata offline (`labels.json` & `diseases.json`) dari assets.
+  static Future<void> _ensureMetadataLoaded() {
+    return _metadataInitFuture ??= _loadMetadata();
+  }
+
+  static Future<void> _loadMetadata() async {
+    try {
+      final labelsString = await rootBundle.loadString(labelsAssetPath);
+      final decoded = jsonDecode(labelsString) as List<dynamic>;
+      _cachedLabels = decoded.map((e) => e.toString()).toList(growable: false);
+    } catch (_) {
+      _cachedLabels = List<String>.from(defaultLabels);
+    }
 
     try {
-      final diseasesString =
-          await rootBundle.loadString('assets/models/diseases.json');
+      final diseasesString = await rootBundle.loadString(diseasesAssetPath);
       _cachedDiseases = jsonDecode(diseasesString) as List<dynamic>;
     } catch (_) {
-      _cachedDiseases = [];
+      _cachedDiseases = const [];
     }
   }
 
-  /// Memuat model lebih awal agar scan pertama tidak menunggu inisialisasi.
-  static Future<void> warmup() async {
-    try {
-      await TfliteClassifier.instance.load();
-    } catch (e) {
-      debugPrint('TFLite warmup gagal: $e');
-    }
+  /// Memuat model TFLite v8 + metadata penyakit ke memori secara lazy & aman
+  /// dari pemanggilan paralel.
+  static Future<void> init({int threads = 4}) async {
+    await _ensureMetadataLoaded();
+    await _ensureRunner(threads: threads);
   }
 
-  /// Menjalankan klasifikasi on-device dari bytes foto kamera.
+  static Future<TfliteRunner> _ensureRunner({int threads = 4}) {
+    if (_runner != null) {
+      return Future.value(_runner!);
+    }
+
+    final existing = _runnerInitFuture;
+    if (existing != null) {
+      return existing;
+    }
+
+    final future = () async {
+      final rawAsset = await rootBundle.load(modelAssetPath);
+      final modelBytes = rawAsset.buffer.asUint8List(
+        rawAsset.offsetInBytes,
+        rawAsset.lengthInBytes,
+      );
+      final runner = await createTfliteRunner(
+        modelBytes: modelBytes,
+        threads: threads,
+      );
+      _runner = runner;
+      return runner;
+    }();
+
+    _runnerInitFuture = future.catchError((Object err, StackTrace st) {
+      _runnerInitFuture = null;
+      Error.throwWithStackTrace(err, st);
+    });
+
+    return _runnerInitFuture!;
+  }
+
+  /// Menjalankan klasifikasi on-device secara penuh offline dari bytes foto.
   ///
-  /// Melempar [ClassifierException] bila model/foto bermasalah agar UI bisa
-  /// menampilkan kegagalan, bukan hasil tebakan.
+  /// Melempar [UnsupportedError] bila perangkat tidak memiliki runtime TFLite
+  /// native (misalnya Web).
   static Future<ScanResult> classify({
     required Uint8List? imageBytes,
     required String rack,
     required int column,
   }) async {
-    await init();
-
-    final prediction = await TfliteClassifier.instance.predict(imageBytes);
-
-    final accepted = isAccepted(prediction);
-    if (!accepted) {
-      debugPrint(
-        'Scan ditolak: label=${prediction.label} '
-        'confidence=${prediction.confidence}',
-      );
-      return _unidentifiedResult(prediction.confidence, rack, column);
+    if (imageBytes == null || imageBytes.isEmpty) {
+      throw const FormatException('Gambar kosong atau tidak tersedia.');
     }
+
+    await _ensureMetadataLoaded();
+    final prediction = await _runInference(imageBytes);
 
     final diseaseData = _findDisease(prediction.label);
-    if (diseaseData == null) {
-      debugPrint('Label model "${prediction.label}" tidak ada di diseases.json');
-      return _unidentifiedResult(prediction.confidence, rack, column);
-    }
 
-    final severity = _severityOf(diseaseData['severity'] as String?);
+    final severityStr =
+        ((diseaseData?['severity'] as String?) ?? _defaultSeverity(prediction.label))
+            .toLowerCase();
+    final ScanSeverity severity = severityStr == 'healthy'
+        ? ScanSeverity.healthy
+        : severityStr == 'must_discard'
+            ? ScanSeverity.mustDiscard
+            : ScanSeverity.treatable;
 
-    return ScanResult(
-      id: 'scan_${DateTime.now().millisecondsSinceEpoch}',
-      diagnosisName: diseaseData['name'] as String? ?? prediction.label,
-      scientificName: diseaseData['scientific_name'] as String? ?? '',
-      confidence: prediction.confidence,
-      infectionLocation:
-          diseaseData['location_hint'] as String? ?? 'Permukaan Baglog',
-      severity: severity,
-      steps: _stepsOf(diseaseData),
-      rack: rack.startsWith('Rak') ? rack : 'Rak Kumbung ${rack.toUpperCase()}',
-      column: column,
-      scannedAt: _nowLabel(),
-    );
-  }
-
-  /// Model diterima hanya bila yakin pada kelas teratas dan unggul jelas
-  /// atas kelas kedua.
-  static bool isAccepted(RawPrediction prediction) {
-    if (prediction.confidence < kMinDetectionConfidence) return false;
-
-    final probabilities = List<double>.from(prediction.probabilities)
-      ..sort((a, b) => b.compareTo(a));
-    if (probabilities.length < 2) return true;
-
-    return probabilities[0] - probabilities[1] >= kMinDetectionMargin;
-  }
-
-  static ScanResult _unidentifiedResult(
-    double confidence,
-    String rack,
-    int column,
-  ) {
-    return ScanResult(
-      id: 'scan_${DateTime.now().millisecondsSinceEpoch}',
-      diagnosisName: 'Tidak Teridentifikasi',
-      scientificName: '',
-      confidence: confidence,
-      infectionLocation: 'Perlu Foto Ulang',
-      severity: ScanSeverity.unknown,
-      steps: const [
-        ScanStep(
-          title: 'Foto Ulang Baglog',
-          description:
-              'Dekatkan kamera 15-20 cm dari permukaan baglog dan pastikan '
-              'seluruh area bercak berada dalam frame.',
-        ),
-        ScanStep(
-          title: 'Perbaiki Pencahayaan',
-          description:
-              'Hindari silau dan bayangan. Cahaya terang merata membuat '
-              'tekstur miselium dan spora lebih jelas terbaca.',
-        ),
-        ScanStep(
-          title: 'Gunakan Inspeksi Manual',
-          description:
-              'Jika foto tetap tidak terbaca, catat temuan lewat halaman '
-              'Inspeksi Manual agar riwayat tetap lengkap.',
-        ),
-      ],
-      rack: rack.startsWith('Rak') ? rack : 'Rak Kumbung ${rack.toUpperCase()}',
-      column: column,
-      scannedAt: _nowLabel(),
-    );
-  }
-
-  static ScanSeverity _severityOf(String? raw) {
-    final severityStr = (raw ?? 'treatable').toLowerCase();
-    return switch (severityStr) {
-      'healthy' => ScanSeverity.healthy,
-      'must_discard' => ScanSeverity.mustDiscard,
-      _ => ScanSeverity.treatable,
-    };
-  }
-
-  static List<ScanStep> _stepsOf(Map<String, dynamic> diseaseData) {
-    final rawSteps = (diseaseData['steps'] as List<dynamic>?) ?? [];
+    final rawSteps = (diseaseData?['steps'] as List<dynamic>?) ?? const [];
     final steps = rawSteps
+        .whereType<Map<String, dynamic>>()
         .map(
-          (step) => ScanStep(
-            title: step['title'] as String? ?? '',
-            description: step['description'] as String? ?? '',
+          (s) => ScanStep(
+            title: s['title']?.toString() ?? '',
+            description: s['description']?.toString() ?? '',
           ),
         )
-        .where((step) => step.title.isNotEmpty)
-        .toList();
+        .where((s) => s.title.isNotEmpty || s.description.isNotEmpty)
+        .toList(growable: false);
 
-    if (steps.isNotEmpty) return steps;
-
-    return const [
-      ScanStep(
-        title: 'Periksa Kondisi Baglog',
-        description:
-            'Amati perkembangan miselium dan isolasi baglog jika menunjukkan '
-            'tanda penyebaran spora.',
-      ),
-    ];
-  }
-
-  static String _nowLabel() {
     final now = DateTime.now();
     final hour = now.hour.toString().padLeft(2, '0');
     final minute = now.minute.toString().padLeft(2, '0');
-    return 'Hari ini, $hour:$minute';
+    final scannedAtStr = 'Hari ini, $hour:$minute';
+    final scanId = 'scan_${now.millisecondsSinceEpoch}';
+
+    final trimmedRack = rack.trim();
+    final formattedRack = trimmedRack.isEmpty
+        ? 'Rak Kumbung'
+        : trimmedRack.toLowerCase().startsWith('rak')
+            ? trimmedRack
+            : 'Rak Kumbung ${trimmedRack.toUpperCase()}';
+
+    return ScanResult(
+      id: scanId,
+      diagnosisName:
+          diseaseData?['name']?.toString() ?? _fallbackTitle(prediction.label),
+      scientificName: diseaseData?['scientific_name']?.toString() ?? '',
+      confidence: prediction.confidence,
+      infectionLocation:
+          diseaseData?['location_hint']?.toString() ?? 'Permukaan Baglog',
+      severity: severity,
+      steps: steps.isNotEmpty
+          ? steps
+          : const [
+              ScanStep(
+                title: 'Periksa Kondisi Baglog',
+                description:
+                    'Amati perkembangan miselium dan isolasi baglog jika menunjukkan tanda penyebaran spora.',
+              ),
+            ],
+      rack: formattedRack,
+      column: column,
+      scannedAt: scannedAtStr,
+      mlLabel: prediction.label,
+      modelVersion: '$modelVersion (offline)',
+      probabilities: prediction.probabilities,
+      description: diseaseData?['description']?.toString(),
+    );
+  }
+
+  static Future<PredictionResult> _runInference(Uint8List bytes) async {
+    final runner = await _ensureRunner();
+    final probs = await runner.run(bytes);
+    if (probs.isEmpty) {
+      throw StateError('Model TFLite mengembalikan output kosong.');
+    }
+
+    final labels = _cachedLabels ?? defaultLabels;
+    var bestIdx = 0;
+    var bestScore = probs[0];
+    for (var i = 1; i < probs.length; i++) {
+      if (probs[i] > bestScore) {
+        bestScore = probs[i];
+        bestIdx = i;
+      }
+    }
+
+    final label =
+        bestIdx < labels.length ? labels[bestIdx] : 'class_$bestIdx';
+    final probabilities = <String, double>{};
+    for (var i = 0; i < probs.length; i++) {
+      final key = i < labels.length ? labels[i] : 'class_$i';
+      probabilities[key] =
+          double.parse(probs[i].clamp(0.0, 1.0).toStringAsFixed(6));
+    }
+
+    return PredictionResult(
+      label: label,
+      confidence: bestScore.clamp(0.0, 1.0),
+      probabilities: probabilities,
+    );
   }
 
   static Map<String, dynamic>? _findDisease(String mlLabel) {
     final diseases = _cachedDiseases;
     if (diseases == null) return null;
+    final target = mlLabel.trim().toLowerCase();
+
     for (final item in diseases) {
-      if (item is Map<String, dynamic> && item['ml_label'] == mlLabel) {
-        return item;
+      if (item is! Map<String, dynamic>) continue;
+      final primary = item['ml_label']?.toString().trim().toLowerCase();
+      if (primary == target) return item;
+
+      final aliases = item['aliases'];
+      if (aliases is List) {
+        for (final alias in aliases) {
+          if (alias.toString().trim().toLowerCase() == target) {
+            return item;
+          }
+        }
       }
     }
     return null;
+  }
+
+  static String _defaultSeverity(String label) {
+    return switch (label.trim().toLowerCase()) {
+      'healthy' => 'healthy',
+      'blackmold' || 'black_mold' || 'black_bread_mold' => 'must_discard',
+      _ => 'treatable',
+    };
+  }
+
+  static String _fallbackTitle(String label) {
+    return switch (label.trim().toLowerCase()) {
+      'healthy' => 'Baglog Sehat Produktif',
+      'greenmold' || 'green_mold' => 'Green Mold',
+      'blackmold' || 'black_mold' || 'black_bread_mold' => 'Black Mold',
+      _ => label,
+    };
+  }
+
+  /// Melepaskan interpreter TFLite dari memori.
+  static Future<void> dispose() async {
+    final runner = _runner;
+    _runner = null;
+    _runnerInitFuture = null;
+    if (runner != null) {
+      await runner.close();
+    }
+  }
+
+  /// Helper khusus unit test untuk menyuntikkan runner & metadata tiruan.
+  @visibleForTesting
+  static void setTestingOverrides({
+    TfliteRunner? runner,
+    List<String>? labels,
+    List<dynamic>? diseases,
+  }) {
+    _runner = runner;
+    _runnerInitFuture = runner != null ? Future.value(runner) : null;
+    if (labels != null) _cachedLabels = labels;
+    if (diseases != null) _cachedDiseases = diseases;
+    if (labels != null || diseases != null) {
+      _metadataInitFuture = Future.value();
+    }
+  }
+
+  @visibleForTesting
+  static Future<void> resetForTesting() async {
+    await dispose();
+    _cachedLabels = null;
+    _cachedDiseases = null;
+    _metadataInitFuture = null;
   }
 }

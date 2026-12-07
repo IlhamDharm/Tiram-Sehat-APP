@@ -45,24 +45,36 @@ class HomeSummary {
   final double todayKg;
   final int todayIncome;
   final double deltaPct;
+  final String? kumbungId;
+  final String kumbungName;
+  final String? batchId;
+  final String? batchCode;
+  final int totalKumbungBaglogs;
   final int activeBaglogs;
   final int healthyBaglogs;
   final int contaminatedBaglogs;
   final Map<String, int> baglogBreakdown;
   final SelfCheckSummary selfCheck;
   final List<RecentHarvest> recentHarvests;
+  final bool hasServerTotalField;
 
   const HomeSummary({
     required this.date,
     required this.todayKg,
     required this.todayIncome,
     required this.deltaPct,
+    this.kumbungId,
+    this.kumbungName = 'Kumbung Blok A',
+    this.batchId,
+    this.batchCode,
+    this.totalKumbungBaglogs = 0,
     required this.activeBaglogs,
     required this.healthyBaglogs,
     required this.contaminatedBaglogs,
     required this.baglogBreakdown,
     required this.selfCheck,
     required this.recentHarvests,
+    this.hasServerTotalField = true,
   });
 
   factory HomeSummary.fromJson(Map<String, dynamic> json) {
@@ -76,18 +88,77 @@ class HomeSummary {
         .map((e) => RecentHarvest.fromJson(e as Map<String, dynamic>))
         .toList();
 
+    final hasServerTotal = json.containsKey('total_kumbung_baglogs') &&
+        json['total_kumbung_baglogs'] != null;
+    final parsedActive = (json['active_baglogs'] as num?)?.toInt() ?? 0;
+    final parsedHealthy = (json['healthy_baglogs'] as num?)?.toInt() ?? 0;
+    final parsedTotalKumbung = hasServerTotal
+        ? (json['total_kumbung_baglogs'] as num).toInt()
+        : (parsedActive > 0
+            ? parsedActive
+            : parsedHealthy +
+                ((breakdown['bisa_diobati'] ?? 0) +
+                    (breakdown['sedang_diobati'] ?? 0) +
+                    (breakdown['afkir'] ?? 0) +
+                    (breakdown['dibuang'] ?? 0)));
+
     return HomeSummary(
       date: json['date'] as String? ?? '',
       todayKg: (json['today_kg'] as num?)?.toDouble() ?? 0.0,
       todayIncome: (json['today_income'] as num?)?.toInt() ?? 0,
       deltaPct: (json['delta_pct'] as num?)?.toDouble() ?? 0.0,
-      activeBaglogs: (json['active_baglogs'] as num?)?.toInt() ?? 0,
-      healthyBaglogs: (json['healthy_baglogs'] as num?)?.toInt() ?? 0,
+      kumbungId: json['kumbung_id'] as String?,
+      kumbungName: (json['kumbung_name'] as String?)?.trim().isNotEmpty == true
+          ? json['kumbung_name'] as String
+          : 'Kumbung Blok A',
+      batchId: json['batch_id'] as String?,
+      batchCode: json['batch_code'] as String?,
+      totalKumbungBaglogs: parsedTotalKumbung,
+      activeBaglogs: parsedActive,
+      healthyBaglogs: parsedHealthy,
       contaminatedBaglogs: (json['contaminated_baglogs'] as num?)?.toInt() ?? 0,
       baglogBreakdown: breakdown,
       selfCheck: SelfCheckSummary.fromJson(
           json['self_check'] as Map<String, dynamic>? ?? {'checked': 0, 'target': 0}),
       recentHarvests: harvests,
+      hasServerTotalField: hasServerTotal,
+    );
+  }
+
+  /// Returns a copy with baglog cycle metrics recalculated using the
+  /// kumbung total + dynamic treatable & discarded counts from scan history.
+  HomeSummary withBaglogCycle({
+    required int totalKumbungBaglogs,
+    required int treatable,
+    required int discarded,
+  }) {
+    final safeTotal = totalKumbungBaglogs < 0 ? 0 : totalKumbungBaglogs;
+    final safeTreatable = treatable < 0 ? 0 : treatable;
+    final safeDiscarded = discarded < 0 ? 0 : discarded;
+    final safeHealthy =
+        (safeTotal - safeTreatable - safeDiscarded).clamp(0, safeTotal);
+
+    return HomeSummary(
+      date: date,
+      todayKg: todayKg,
+      todayIncome: todayIncome,
+      deltaPct: deltaPct,
+      kumbungId: kumbungId,
+      kumbungName: kumbungName,
+      batchId: batchId,
+      batchCode: batchCode,
+      totalKumbungBaglogs: safeTotal,
+      activeBaglogs: safeHealthy,
+      healthyBaglogs: safeHealthy,
+      contaminatedBaglogs: safeTreatable + safeDiscarded,
+      baglogBreakdown: {
+        'sehat': safeHealthy,
+        'bisa_diobati': safeTreatable,
+        'dibuang': safeDiscarded,
+      },
+      selfCheck: selfCheck,
+      recentHarvests: recentHarvests,
+      hasServerTotalField: true,
     );
   }
 
@@ -100,9 +171,15 @@ class HomeSummary {
   int get discardedBaglogs =>
       (baglogBreakdown['afkir'] ?? 0) + (baglogBreakdown['dibuang'] ?? 0);
 
-  /// Derived: health ratio
-  double get healthRatio =>
-      activeBaglogs > 0 ? healthyBaglogs / activeBaglogs : 0.0;
+  /// Denominator for progress bars and health ratio
+  int get effectiveTotalKumbung => totalKumbungBaglogs > 0
+      ? totalKumbungBaglogs
+      : (healthyBaglogs + treatableBaglogs + discardedBaglogs);
+
+  /// Derived: health ratio against initial kumbung stock
+  double get healthRatio => effectiveTotalKumbung > 0
+      ? (healthyBaglogs / effectiveTotalKumbung).clamp(0.0, 1.0)
+      : 0.0;
 
   /// Derived: price per kg
   int get pricePerKg =>
