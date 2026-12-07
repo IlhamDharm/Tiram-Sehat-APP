@@ -20,20 +20,26 @@ _MODEL_DIR = Path(__file__).resolve().parents[2] / "model"
 DEFAULT_MODEL_PATH = _MODEL_DIR / "tiramsehat_unified_yolo_mobilenetv2.tflite"
 DEFAULT_LABELS: tuple[str, ...] = ("blackmold", "greenmold", "healthy")
 
-_BAGLOG_CONF_MIN = 0.30
-_CLOSEUP_TOP1_MIN = 0.68
-_CLOSEUP_MARGIN_MIN = 0.35
+_BAGLOG_CONF_MIN = 0.11
+_CLOSEUP_BAGLOG_MIN = 0.02
+_BLACKMOLD_TOP1_MIN = 0.78
+_BLACKMOLD_MARGIN_MIN = 0.65
+_OTHER_TOP1_MIN = 0.68
+_OTHER_MARGIN_MIN = 0.38
+_BORDERLINE_MOLD_SUM_MIN = 0.85
+_MAX_ALIEN_COLOR_RATIO = 0.15
 _DIAG_MAX_CONF_MIN = 0.48
 _DIAG_MOLD_SUM_MIN = 0.58
 
 
 class PredictionResult(BaseModel):
-    """Normalized ML classification & Dual-Gate validation result."""
+    """Normalized ML classification & 3-layer Dual-Gate validation result."""
 
     label: str
     confidence: float
     probabilities: dict[str, float] = {}
     model_version: str = settings.ML_MODEL_VERSION
+    color_ok: bool = True
     is_baglog: bool = True
     is_valid: bool = True
     baglog_confidence: float | None = None
@@ -123,26 +129,68 @@ def load_model() -> bool:
             return False
 
 
-def evaluate_dual_gate(raw_output: list[float] | np.ndarray) -> PredictionResult:
-    """Apply v8 Dual-Gate validation on raw [1, 4] output (or legacy [1, 3])."""
+def is_plausible_baglog_color(sq416_rgb: np.ndarray) -> bool:
+    """Layer 1 Color Guard: reject images with >15% alien colors in center 50%."""
+    patch = sq416_rgb[104:312:4, 104:312:4]
+    if patch.size == 0:
+        return True
+    r = patch[:, :, 0].astype(np.int32)
+    g = patch[:, :, 1].astype(np.int32)
+    b = patch[:, :, 2].astype(np.int32)
+    is_blue_cyan = (b - r > 18) & (b - g > 10)
+    is_bright_red_pink = (r > 150) & (r - g > 55) & (b > 70)
+    is_vivid_red_orange = (r > 165) & (r - g > 75) & (r - b > 90)
+    is_vivid_yellow = (r > 145) & (g > 125) & (b < 85) & (r - b > 80) & (g - b > 65)
+    alien_mask = (
+        is_blue_cyan | is_bright_red_pink | is_vivid_red_orange | is_vivid_yellow
+    )
+    alien_ratio = float(np.mean(alien_mask))
+    return alien_ratio <= _MAX_ALIEN_COLOR_RATIO
+
+
+def evaluate_dual_gate(
+    raw_output: list[float] | np.ndarray,
+    *,
+    color_ok: bool = True,
+) -> PredictionResult:
+    """Apply v8 3-layer filter (Color Guard + Asymmetric Dual-Gate + Diagnosis Gate)."""
     values = [float(v) for v in raw_output]
 
     if len(values) >= 4:
         probs = [max(0.0, min(1.0, values[i])) for i in range(3)]
         baglog_conf = max(0.0, min(1.0, values[3]))
 
+        best_idx = max(range(3), key=lambda i: probs[i])
         sorted_probs = sorted(probs, reverse=True)
         top1 = sorted_probs[0]
         margin = sorted_probs[0] - sorted_probs[1]
 
-        is_baglog = (baglog_conf >= _BAGLOG_CONF_MIN) or (
-            top1 >= _CLOSEUP_TOP1_MIN and margin >= _CLOSEUP_MARGIN_MIN
-        )
+        pass_yolo = baglog_conf >= _BAGLOG_CONF_MIN
+        if best_idx == 0:
+            pass_closeup = (
+                baglog_conf >= _CLOSEUP_BAGLOG_MIN
+                and top1 >= _BLACKMOLD_TOP1_MIN
+                and margin >= _BLACKMOLD_MARGIN_MIN
+            )
+        else:
+            pass_closeup = (
+                baglog_conf >= _CLOSEUP_BAGLOG_MIN
+                and top1 >= _OTHER_TOP1_MIN
+                and margin >= _OTHER_MARGIN_MIN
+            )
 
-        best_idx = max(range(3), key=lambda i: probs[i])
         max_conf = probs[best_idx]
         total_mold = probs[0] + probs[1]
-        is_valid = is_baglog and (
+        is_confident_baglog = pass_yolo or pass_closeup
+        is_ambiguous_borderline = (
+            not is_confident_baglog
+            and best_idx == 0
+            and baglog_conf >= _CLOSEUP_BAGLOG_MIN
+            and total_mold >= _BORDERLINE_MOLD_SUM_MIN
+        )
+
+        is_baglog = bool(color_ok) and (is_confident_baglog or is_ambiguous_borderline)
+        is_valid = bool(color_ok) and is_confident_baglog and (
             (max_conf >= _DIAG_MAX_CONF_MIN)
             or (best_idx != 2 and total_mold >= _DIAG_MOLD_SUM_MIN)
         )
@@ -158,6 +206,7 @@ def evaluate_dual_gate(raw_output: list[float] | np.ndarray) -> PredictionResult
                 confidence=baglog_conf,
                 probabilities=probabilities,
                 model_version=settings.ML_MODEL_VERSION,
+                color_ok=bool(color_ok),
                 is_baglog=False,
                 is_valid=False,
                 baglog_confidence=round(baglog_conf, 6),
@@ -170,6 +219,7 @@ def evaluate_dual_gate(raw_output: list[float] | np.ndarray) -> PredictionResult
             confidence=max_conf,
             probabilities=probabilities,
             model_version=settings.ML_MODEL_VERSION,
+            color_ok=True,
             is_baglog=True,
             is_valid=is_valid,
             baglog_confidence=round(baglog_conf, 6),
@@ -253,7 +303,8 @@ def predict_image_bytes(image_bytes: bytes) -> PredictionResult:
     else:
         dequantized = raw.astype(np.float32)
 
-    return evaluate_dual_gate(dequantized)
+    color_ok = is_plausible_baglog_color(arr)
+    return evaluate_dual_gate(dequantized, color_ok=color_ok)
 
 
 async def predict_image_bytes_async(image_bytes: bytes) -> PredictionResult:

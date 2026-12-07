@@ -567,7 +567,10 @@ async def run_inference(scan_id: str) -> None:
 
     # Image URL to pass to ML
     if scan.get("image_public_id"):
-        ml_image_url = build_image_url(scan["image_public_id"], width=1024, fmt="jpg")
+        ml_image_url = build_image_url(
+            scan["image_public_id"],
+            transforms="w_1024,f_jpg",
+        )
     else:
         ml_image_url = scan.get("image_url")
 

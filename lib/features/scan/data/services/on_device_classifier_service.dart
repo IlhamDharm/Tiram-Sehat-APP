@@ -1,199 +1,14 @@
 import 'dart:convert';
-import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:image/image.dart' as img;
-import 'package:tflite_flutter/tflite_flutter.dart';
 
 import '../../domain/models/scan_result.dart';
+import 'tflite_dual_gate.dart';
+import 'tflite_runner_stub.dart'
+    if (dart.library.io) 'tflite_runner_io.dart' as runner;
 
-/// Dilempar ketika runtime native TFLite (`tflite_flutter` FFI) tidak tersedia
-/// pada platform host (misalnya desktop/web atau test environment).
-class TfliteRuntimeUnavailableException implements Exception {
-  final String message;
-
-  const TfliteRuntimeUnavailableException(this.message);
-
-  @override
-  String toString() => 'TfliteRuntimeUnavailableException: $message';
-}
-
-/// Hasil evaluasi Dual-Gate dari output tensor `[1, 4]` model TFLite v8.
-class BaglogGateEvaluation {
-  final bool isBaglog;
-  final bool isValidDiagnosis;
-  final String status;
-  final int bestIdx;
-  final String label;
-  final double maxConfidence;
-  final double totalMold;
-  final double baglogConfidence;
-  final Map<String, double> probabilities;
-
-  const BaglogGateEvaluation({
-    required this.isBaglog,
-    required this.isValidDiagnosis,
-    required this.status,
-    required this.bestIdx,
-    required this.label,
-    required this.maxConfidence,
-    required this.totalMold,
-    required this.baglogConfidence,
-    required this.probabilities,
-  });
-}
-
-/// Label kanonik sesuai urutan indeks output `[0, 1, 2]` model
-/// `tiramsehat_unified_yolo_mobilenetv2.tflite`.
-const List<String> kUnifiedTfliteLabels = ['blackmold', 'greenmold', 'healthy'];
-
-const String kUnifiedModelAssetPath =
-    'assets/models/tiramsehat_unified_yolo_mobilenetv2.tflite';
-const String kUnifiedModelVersion = 'unified-yolo-mobilenetv2-v8';
-const int kUnifiedInputSize = 416;
-
-const double kGateBaglogMinConf = 0.30;
-const double kGateCloseUpTop1Min = 0.68;
-const double kGateCloseUpMarginMin = 0.35;
-const double kGateDiagMaxConfMin = 0.48;
-const double kGateDiagMoldSumMin = 0.58;
-
-/// Melakukan decode, perbaikan orientasi EXIF (`bakeOrientation`),
-/// center square crop, resize ke [inputSize]x[inputSize], dan konversi
-/// ke buffer `Float32List` RGB dengan rentang asli `[0.0 .. 255.0]`.
-Float32List preprocessImageForUnifiedModel(
-  Uint8List imageBytes, {
-  int inputSize = kUnifiedInputSize,
-}) {
-  final decoded = img.decodeImage(imageBytes);
-  if (decoded == null) {
-    throw const FormatException('Gagal membaca data gambar.');
-  }
-
-  final oriented = img.bakeOrientation(decoded);
-  final squareSize =
-      oriented.width < oriented.height ? oriented.width : oriented.height;
-  final offsetX = (oriented.width - squareSize) ~/ 2;
-  final offsetY = (oriented.height - squareSize) ~/ 2;
-
-  final cropped = img.copyCrop(
-    oriented,
-    x: offsetX,
-    y: offsetY,
-    width: squareSize,
-    height: squareSize,
-  );
-
-  final resized = img.copyResize(
-    cropped,
-    width: inputSize,
-    height: inputSize,
-    interpolation: img.Interpolation.linear,
-  );
-
-  final rgbImage = resized.format == img.Format.uint8 && resized.numChannels == 3
-      ? resized
-      : resized.convert(format: img.Format.uint8, numChannels: 3);
-
-  final input = Float32List(1 * inputSize * inputSize * 3);
-  var ptr = 0;
-  for (var y = 0; y < inputSize; y++) {
-    for (var x = 0; x < inputSize; x++) {
-      final pixel = rgbImage.getPixel(x, y);
-      input[ptr++] = pixel.r.toDouble();
-      input[ptr++] = pixel.g.toDouble();
-      input[ptr++] = pixel.b.toDouble();
-    }
-  }
-  return input;
-}
-
-/// Mengevaluasi 2 gerbang validasi (*Dual-Gate*) dari output `[1, 4]` model v8:
-/// - `rawOutput[0]` : Black Mold
-/// - `rawOutput[1]` : Green Mold
-/// - `rawOutput[2]` : Healthy
-/// - `rawOutput[3]` : `baglog_conf` (YOLOv8n detector)
-BaglogGateEvaluation evaluateBaglogDualGate(List<double> rawOutput) {
-  if (rawOutput.length < 4) {
-    throw ArgumentError(
-      'Output model harus memiliki minimal 4 elemen [p0, p1, p2, baglog_conf], '
-      'diterima ${rawOutput.length}.',
-    );
-  }
-
-  final probs = <double>[
-    rawOutput[0].clamp(0.0, 1.0).toDouble(),
-    rawOutput[1].clamp(0.0, 1.0).toDouble(),
-    rawOutput[2].clamp(0.0, 1.0).toDouble(),
-  ];
-  final baglogConf = rawOutput[3].clamp(0.0, 1.0).toDouble();
-
-  final sorted = [...probs]..sort((a, b) => b.compareTo(a));
-  final top1 = sorted[0];
-  final margin = sorted[0] - sorted[1];
-
-  final isBaglog = (baglogConf >= kGateBaglogMinConf) ||
-      (top1 >= kGateCloseUpTop1Min && margin >= kGateCloseUpMarginMin);
-
-  var bestIdx = 0;
-  for (var i = 1; i < 3; i++) {
-    if (probs[i] > probs[bestIdx]) bestIdx = i;
-  }
-
-  final maxConf = probs[bestIdx];
-  final totalMold = probs[0] + probs[1];
-  final isValidDiagnosa = isBaglog &&
-      ((maxConf >= kGateDiagMaxConfMin) ||
-          (bestIdx != 2 && totalMold >= kGateDiagMoldSumMin));
-
-  final status = !isBaglog
-      ? 'Bukan Baglog — Arahkan kamera ke baglog jamur tiram'
-      : isValidDiagnosa
-          ? kUnifiedTfliteLabels[bestIdx]
-          : 'Tidak Yakin / Perlu Cek Manual';
-
-  return BaglogGateEvaluation(
-    isBaglog: isBaglog,
-    isValidDiagnosis: isValidDiagnosa,
-    status: status,
-    bestIdx: bestIdx,
-    label: kUnifiedTfliteLabels[bestIdx],
-    maxConfidence: maxConf,
-    totalMold: totalMold,
-    baglogConfidence: baglogConf,
-    probabilities: {
-      'blackmold': probs[0],
-      'greenmold': probs[1],
-      'healthy': probs[2],
-    },
-  );
-}
-
-List<double> _executeUnifiedModelInIsolate(
-  Uint8List modelBytes,
-  Uint8List imageBytes,
-) {
-  final input = preprocessImageForUnifiedModel(imageBytes);
-
-  late final Interpreter interpreter;
-  try {
-    interpreter = Interpreter.fromBuffer(modelBytes);
-  } catch (e) {
-    throw TfliteRuntimeUnavailableException(e.toString());
-  }
-
-  try {
-    final output = List.generate(1, (_) => List.filled(4, 0.0));
-    interpreter.run(
-      input.reshape<double>([1, kUnifiedInputSize, kUnifiedInputSize, 3]),
-      output,
-    );
-    return output[0].map((v) => (v as num).toDouble()).toList(growable: false);
-  } finally {
-    interpreter.close();
-  }
-}
+export 'tflite_dual_gate.dart';
 
 class OnDeviceClassifierService {
   static List<dynamic>? _cachedDiseases;
@@ -285,7 +100,7 @@ class OnDeviceClassifierService {
       }
     }
 
-    if (_cachedModelBytes == null) {
+    if (!kIsWeb && _cachedModelBytes == null) {
       final rawModel = await rootBundle.load(kUnifiedModelAssetPath);
       _cachedModelBytes = rawModel.buffer.asUint8List();
     }
@@ -293,6 +108,8 @@ class OnDeviceClassifierService {
 
   /// Menjalankan inferensi TFLite on-device pada background isolate (`Isolate.run`)
   /// dan menerapkan Dual-Gate sebelum membentuk [ScanResult].
+  /// Pada Flutter Web, langsung melempar [TfliteRuntimeUnavailableException]
+  /// agar [ScanScreen] melakukan fallback ke endpoint backend `/api/v1/scans/predict`.
   static Future<ScanResult> classify({
     required Uint8List? imageBytes,
     required String rack,
@@ -301,15 +118,21 @@ class OnDeviceClassifierService {
     if (imageBytes == null || imageBytes.isEmpty) {
       throw const FormatException('Gambar kosong atau tidak ditemukan.');
     }
+    if (kIsWeb) {
+      throw const TfliteRuntimeUnavailableException(
+        'On-device TFLite tidak tersedia di browser.',
+      );
+    }
 
     await init();
     final modelBytes = _cachedModelBytes!;
 
-    final rawOutput = await Isolate.run(
-      () => _executeUnifiedModelInIsolate(modelBytes, imageBytes),
+    final runResult =
+        await runner.runUnifiedTfliteModel(modelBytes, imageBytes);
+    final evaluation = evaluateBaglogDualGate(
+      runResult.rawOutput,
+      colorOk: runResult.colorOk,
     );
-
-    final evaluation = evaluateBaglogDualGate(rawOutput);
     return buildScanResultFromEvaluation(
       evaluation: evaluation,
       rack: rack,
