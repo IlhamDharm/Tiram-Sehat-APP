@@ -57,7 +57,7 @@
     "ml_label": "blackmold",
     "aliases": ["black_mold", "black_bread_mold", "Mixed_Infected"],
     "name": "Black Mold",
-    "scientific_name": "Rhizopus sp. / Aspergillus niger",
+    "scientific_name": "Mucor sp. / Rhizopus sp.",
     "category": "jamur",
     "severity": "must_discard",
     "location_hint": "Permukaan & Substrat Baglog",

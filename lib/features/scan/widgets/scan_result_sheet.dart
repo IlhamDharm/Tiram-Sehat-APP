@@ -520,19 +520,23 @@ class _DiagnosisHeader extends StatelessWidget {
 
   const _DiagnosisHeader({required this.result});
 
-  String get _badgeLabel => switch (result.severity) {
-    ScanSeverity.healthy => 'Sehat Produktif',
-    ScanSeverity.mustDiscard => 'Harus Dibuang',
-    ScanSeverity.treatable => 'Bisa Diobati',
-    ScanSeverity.unknown => 'Tidak Teridentifikasi',
-  };
+  String get _badgeLabel => !result.isValidDiagnosis
+      ? 'Perlu Cek Manual'
+      : switch (result.severity) {
+          ScanSeverity.healthy => 'Sehat Produktif',
+          ScanSeverity.mustDiscard => 'Harus Dibuang',
+          ScanSeverity.treatable => 'Bisa Diobati',
+          ScanSeverity.unknown => 'Tidak Teridentifikasi',
+        };
 
-  StatusTone get _badgeTone => switch (result.severity) {
-    ScanSeverity.healthy => StatusTone.success,
-    ScanSeverity.mustDiscard => StatusTone.danger,
-    ScanSeverity.treatable => StatusTone.warning,
-    ScanSeverity.unknown => StatusTone.neutral,
-  };
+  StatusTone get _badgeTone => !result.isValidDiagnosis
+      ? StatusTone.warning
+      : switch (result.severity) {
+          ScanSeverity.healthy => StatusTone.success,
+          ScanSeverity.mustDiscard => StatusTone.danger,
+          ScanSeverity.treatable => StatusTone.warning,
+          ScanSeverity.unknown => StatusTone.neutral,
+        };
 
   @override
   Widget build(BuildContext context) {
@@ -609,6 +613,12 @@ class _DiagnosisHeader extends StatelessWidget {
                 icon: Icons.label_outline_rounded,
                 label: 'Kelas ML',
                 value: mlLabel,
+              ),
+            if (result.baglogConfidence != null)
+              _MetadataChip(
+                icon: Icons.verified_outlined,
+                label: 'Deteksi Baglog',
+                value: FormatHelper.persen(result.baglogConfidence! * 100),
               ),
           ],
         ),
@@ -887,6 +897,22 @@ class _FieldGuidance {
   });
 
   factory _FieldGuidance.fromResult(ScanResult result) {
+    if (!result.isValidDiagnosis) {
+      return const _FieldGuidance(
+        badgeLabel: 'Perlu Cek Manual',
+        decision: 'Foto ulang lebih jelas atau cek fisik baglog langsung',
+        risk: 'Keyakinan AI di bawah ambang aman (belum dapat dipastikan)',
+        thresholdLabel: 'Saran Pemindaian',
+        threshold:
+            'Pastikan jarak 15–30 cm, cahaya cukup, dan fokus mengarah ke permukaan atau leher baglog.',
+        toolsLabel: 'Langkah Alternatif',
+        tools: 'Aktifkan flash kamera atau catat lewat menu Inspeksi Manual',
+        recheck: 'Ulangi scan atau periksa bau serta tekstur miselium langsung',
+        accentColor: AppColors.warning500,
+        tintBg: AppColors.warning100,
+        decisionIcon: Icons.help_outline_rounded,
+      );
+    }
     final normalizedLabel = (result.mlLabel ?? '').trim().toLowerCase();
     if (result.severity == ScanSeverity.healthy ||
         normalizedLabel == 'healthy') {

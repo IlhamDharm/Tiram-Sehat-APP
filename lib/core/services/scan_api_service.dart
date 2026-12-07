@@ -64,7 +64,10 @@ class ScanApiService {
       ),
     );
 
-    final streamed = await request.send().timeout(const Duration(seconds: 30));
+    final streamed = await api.sendMultipart(
+      request,
+      timeout: const Duration(seconds: 30),
+    );
     final response = await http.Response.fromStream(streamed);
 
     Map<String, dynamic> decoded = const {};
@@ -110,14 +113,36 @@ class ScanApiService {
     final hour = now.hour.toString().padLeft(2, '0');
     final minute = now.minute.toString().padLeft(2, '0');
 
+    final bool isBaglog = data['is_baglog'] is bool
+        ? data['is_baglog'] as bool
+        : true;
+    final bool isValidDiagnosis = data['is_valid'] is bool
+        ? data['is_valid'] as bool
+        : true;
+    final rawBaglogConf = data['baglog_confidence'];
+    final double? baglogConfidence = rawBaglogConf is num
+        ? rawBaglogConf.toDouble().clamp(0.0, 1.0)
+        : null;
+
     return ScanResult(
       id: 'scan_${now.millisecondsSinceEpoch}',
-      diagnosisName: data['diagnosis_name']?.toString() ?? 'Baglog Terdeteksi',
-      scientificName: data['scientific_name']?.toString() ?? '',
-      confidence: (confPercent / 100.0).clamp(0.0, 1.0),
-      infectionLocation:
-          data['infection_location']?.toString() ?? 'Permukaan Baglog',
-      severity: severity,
+      diagnosisName: !isBaglog
+          ? 'Bukan Baglog Jamur Tiram'
+          : !isValidDiagnosis
+              ? 'Tidak Yakin / Perlu Cek Manual'
+              : (data['diagnosis_name']?.toString() ?? 'Baglog Terdeteksi'),
+      scientificName: (!isBaglog || !isValidDiagnosis)
+          ? ''
+          : (data['scientific_name']?.toString() ?? ''),
+      confidence: !isBaglog
+          ? (baglogConfidence ?? 0.0)
+          : (confPercent / 100.0).clamp(0.0, 1.0),
+      infectionLocation: !isBaglog
+          ? 'Objek Non-Baglog'
+          : (data['infection_location']?.toString() ?? 'Permukaan Baglog'),
+      severity: (!isBaglog || !isValidDiagnosis)
+          ? ScanSeverity.treatable
+          : severity,
       steps: parsedSteps,
       rack: _formatRackLabel(rack),
       column: column,
@@ -125,7 +150,11 @@ class ScanApiService {
       mlLabel: data['ml_label']?.toString(),
       modelVersion: data['model_version']?.toString(),
       probabilities: probabilities,
-      description: data['description']?.toString(),
+      description: data['description']?.toString() ??
+          data['status']?.toString(),
+      isBaglog: isBaglog,
+      isValidDiagnosis: isValidDiagnosis,
+      baglogConfidence: baglogConfidence,
     );
   }
 

@@ -33,6 +33,9 @@ class ScanResult {
   final String? modelVersion;
   final Map<String, double> probabilities;
   final String? description;
+  final bool isBaglog;
+  final bool isValidDiagnosis;
+  final double? baglogConfidence;
 
   const ScanResult({
     required this.id,
@@ -51,6 +54,9 @@ class ScanResult {
     this.modelVersion,
     this.probabilities = const {},
     this.description,
+    this.isBaglog = true,
+    this.isValidDiagnosis = true,
+    this.baglogConfidence,
   });
 
   /// Mengembalikan kode lokasi baglog (misal `1-2-A-4`) bila tersedia.
@@ -70,6 +76,9 @@ class ScanResult {
     String? modelVersion,
     Map<String, double>? probabilities,
     String? description,
+    bool? isBaglog,
+    bool? isValidDiagnosis,
+    double? baglogConfidence,
   }) {
     return ScanResult(
       id: id,
@@ -88,6 +97,9 @@ class ScanResult {
       modelVersion: modelVersion ?? this.modelVersion,
       probabilities: probabilities ?? this.probabilities,
       description: description ?? this.description,
+      isBaglog: isBaglog ?? this.isBaglog,
+      isValidDiagnosis: isValidDiagnosis ?? this.isValidDiagnosis,
+      baglogConfidence: baglogConfidence ?? this.baglogConfidence,
     );
   }
 }

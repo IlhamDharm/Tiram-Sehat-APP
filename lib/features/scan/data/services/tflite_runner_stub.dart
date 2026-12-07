@@ -1,11 +1,13 @@
 import 'dart:typed_data';
-import 'tflite_runner.dart';
+import 'tflite_dual_gate.dart';
 
-Future<TfliteRunner> createPlatformTfliteRunner({
-  required Uint8List modelBytes,
-  int threads = 4,
-}) async {
-  throw UnsupportedError(
-    'Inferensi TFLite on-device tidak didukung pada platform web.',
+/// Stub Web untuk inferensi TFLite on-device.
+/// Pada platform Web/Chrome, inferensi otomatis dialihkan ke endpoint backend.
+Future<UnifiedModelRunResult> runUnifiedTfliteModel(
+  Uint8List modelBytes,
+  Uint8List imageBytes,
+) {
+  throw const TfliteRuntimeUnavailableException(
+    'On-device TFLite FFI tidak didukung pada Flutter Web.',
   );
 }
