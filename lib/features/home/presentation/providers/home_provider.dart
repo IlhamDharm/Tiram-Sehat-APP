@@ -69,7 +69,10 @@ final homeRemoteSummaryProvider =
     FutureProvider.autoDispose<HomeSummary>((ref) async {
   ref.watch(harvestListProvider);
   ref.watch(scanMutationTickProvider);
-  return await ref.watch(homeRepositoryProvider).getSummary();
+  final activeKumbungId = ref.watch(activeKumbungIdProvider);
+  return await ref.watch(homeRepositoryProvider).getSummary(
+        kumbungId: activeKumbungId,
+      );
 });
 
 final homeSummaryProvider =
@@ -124,7 +127,7 @@ final homeSummaryProvider =
       todayKg: todayKg,
       todayIncome: todayIncome,
       deltaPct: 18.0,
-      kumbungName: 'Kumbung Blok A',
+      kumbungName: 'Kumbung...',
       activeBaglogs: 0,
       healthyBaglogs: 0,
       contaminatedBaglogs: 0,

@@ -1,0 +1,156 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:tiram_sehat/main.dart' as app;
+
+/// End-to-End (E2E) Test Lengkap untuk TiramSehat App.
+///
+/// Jalankan di perangkat Android / Emulator dengan:
+/// `flutter test integration_test/app_e2e_test.dart`
+/// atau melalui Android Espresso Instrumentation Test (`connectedAndroidTest`).
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  /// Helper untuk menunggu sampai widget tertentu muncul (berguna untuk API call / transisi).
+  Future<bool> waitForFinder(
+    WidgetTester tester,
+    Finder finder, {
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    final end = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(end)) {
+      await tester.pump(const Duration(milliseconds: 250));
+      if (finder.evaluate().isNotEmpty) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  group('TiramSehat E2E User Journey', () {
+    testWidgets(
+      'TC-01 s/d TC-06: Onboarding -> Login (Negative & Positive) -> Beranda -> Buku Panen -> Laporan -> Riwayat -> Logout',
+      (WidgetTester tester) async {
+        // 1. Jalankan aplikasi penuh
+        await app.main();
+        await tester.pump(const Duration(milliseconds: 1200));
+
+        // TC-01a: Onboarding tampil
+        expect(find.text('TiramSehat'), findsOneWidget);
+        expect(find.text('Lewati'), findsOneWidget);
+
+        await tester.tap(find.text('Lewati'));
+        await tester.pump(const Duration(milliseconds: 800));
+        await tester.pump(const Duration(milliseconds: 800));
+
+        // Pastikan masuk ke LoginScreen
+        final onLogin = await waitForFinder(
+          tester,
+          find.text('Selamat Datang, Petani!'),
+        );
+        expect(onLogin, isTrue, reason: 'Harus berpindah ke LoginScreen setelah Lewati');
+
+        // TC-01b: Negative Test — Login dengan PIN salah
+        final textFields = find.byType(TextField);
+        expect(textFields, findsAtLeastNWidgets(2));
+
+        await tester.enterText(textFields.at(0), '081234567890');
+        await tester.enterText(textFields.at(1), '999999');
+        await tester.pump(const Duration(milliseconds: 300));
+
+        final loginBtn = find.text('Masuk ke Kumbung');
+        await tester.ensureVisible(loginBtn);
+        await tester.tap(loginBtn);
+
+        // Tunggu respons error dari server
+        await tester.pump(const Duration(seconds: 3));
+        // Masih di LoginScreen (tidak masuk ke Beranda)
+        expect(find.text('Selamat Datang, Petani!'), findsOneWidget);
+
+        // TC-01c: Positive Test — Login dengan akun petani seed (081234567890 / 123456)
+        await tester.enterText(textFields.at(1), '123456');
+        await tester.pump(const Duration(milliseconds: 300));
+
+        await tester.ensureVisible(loginBtn);
+        await tester.tap(loginBtn);
+
+        // Tunggu sampai masuk AppShell (BottomNav 'Beranda' muncul)
+        final enteredHome = await waitForFinder(
+          tester,
+          find.text('Beranda'),
+          timeout: const Duration(seconds: 20),
+        );
+        expect(enteredHome, isTrue, reason: 'Login dengan akun valid harus masuk ke Beranda');
+
+        // TC-02: Verifikasi Dashboard Beranda
+        expect(find.text('Buku Panen'), findsOneWidget);
+        expect(find.text('Laporan'), findsOneWidget);
+        expect(find.text('Riwayat'), findsOneWidget);
+
+        // TC-03: Buku Panen (Input -> Estimasi Realtime -> Simpan -> Riwayat & Kas)
+        await tester.tap(find.text('Buku Panen'));
+        await tester.pump(const Duration(milliseconds: 600));
+
+        expect(find.text('Catat Hasil Panen'), findsOneWidget);
+
+        final addWeightIcon = find.byIcon(Icons.add_rounded);
+        if (addWeightIcon.evaluate().isNotEmpty) {
+          await tester.ensureVisible(addWeightIcon.first);
+          await tester.tap(addWeightIcon.first);
+          await tester.pump(const Duration(milliseconds: 300));
+        }
+
+        final saveHarvestBtn = find.text('Simpan Data Panen');
+        await tester.ensureVisible(saveHarvestBtn);
+        await tester.tap(saveHarvestBtn);
+        await tester.pump(const Duration(seconds: 2));
+
+        expect(find.text('Catatan Riwayat Petik & Kas'), findsOneWidget);
+
+        // TC-05: Evaluasi & Laporan
+        await tester.tap(find.text('Laporan'));
+        await tester.pump(const Duration(milliseconds: 600));
+
+        expect(find.text('Evaluasi & Laporan'), findsOneWidget);
+        await tester.tap(find.text('Bulan Ini'));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.text('Tahun Ini'));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.text('Minggu Ini'));
+        await tester.pump(const Duration(milliseconds: 400));
+
+        final exportPdfBtn = find.text('Unduh Rekap Laporan Resmi (PDF)');
+        await tester.ensureVisible(exportPdfBtn);
+        await tester.tap(exportPdfBtn);
+        await tester.pump(const Duration(milliseconds: 600));
+
+        // Tutup modal bottom sheet PDF jika terbuka
+        if (find.text('Ekspor Laporan Resmi (PDF)').evaluate().isNotEmpty) {
+          await tester.tapAt(const Offset(200, 100));
+          await tester.pump(const Duration(milliseconds: 500));
+        }
+
+        // TC-04 (Riwayat Deteksi Baglog)
+        await tester.tap(find.text('Riwayat'));
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(find.text('Riwayat Deteksi Baglog'), findsOneWidget);
+
+        // TC-06: Logout
+        final logoutIcon = find.byIcon(Icons.logout_rounded);
+        expect(logoutIcon, findsOneWidget);
+        await tester.tap(logoutIcon);
+        await tester.pump(const Duration(milliseconds: 500));
+
+        expect(find.text('Keluar dari Akun?'), findsOneWidget);
+        await tester.tap(find.text('Keluar'));
+
+        final backToLogin = await waitForFinder(
+          tester,
+          find.text('Selamat Datang, Petani!'),
+          timeout: const Duration(seconds: 10),
+        );
+        expect(backToLogin, isTrue, reason: 'Setelah logout harus kembali ke LoginScreen');
+      },
+    );
+  });
+}

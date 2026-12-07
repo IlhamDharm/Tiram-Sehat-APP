@@ -7,9 +7,10 @@ class HomeRemoteDataSource {
 
   HomeRemoteDataSource(this._api);
 
-  Future<HomeSummary> getSummary({DateTime? date}) async {
+  Future<HomeSummary> getSummary({DateTime? date, String? kumbungId}) async {
     final res = await _api.get('/api/v1/home/summary', query: {
       if (date != null) 'date': date.toIso8601String().split('T').first,
+      if (kumbungId != null && kumbungId.isNotEmpty) 'kumbung_id': kumbungId,
     });
     if (res.error != null || res.data == null) {
       throw ApiException.from(res.error);

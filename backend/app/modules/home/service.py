@@ -6,6 +6,7 @@ from datetime import date
 from app.modules.home import repository
 from app.modules.home.schemas import (
     HomeSummaryResponse,
+    KumbungIncomeItem,
     RecentHarvestItem,
     SelfCheckInfo,
     UpdateBaglogTotalRequest,
@@ -48,6 +49,7 @@ async def get_summary(
     target_date: str | None = None,
     kumbung_id: str | None = None,
     user_id: str | None = None,
+    role: str | None = None,
 ) -> HomeSummaryResponse:
     """Compile and return dashboard summary for the given date and kumbung."""
     if not target_date:
@@ -105,13 +107,36 @@ async def get_summary(
                     )
                 )
 
+    kumbung_incomes: list[KumbungIncomeItem] = []
+    all_total_income = 0
+    all_total_kg = 0.0
+    all_today_income = 0
+    if user_id and (role or "").lower() in ("officer", "admin", "pengelola"):
+        raw_incomes = await repository.get_manager_kumbungs_income_summary(
+            manager_id=user_id,
+            date_str=target_date,
+        )
+        for item in raw_incomes:
+            inc = KumbungIncomeItem(
+                kumbung_id=str(item["kumbung_id"]),
+                kumbung_code=str(item["kumbung_code"]),
+                kumbung_name=str(item["kumbung_name"]),
+                total_kg=float(item.get("total_kg", 0.0) or 0.0),
+                total_income=int(item.get("total_income", 0) or 0),
+                today_income=int(item.get("today_income", 0) or 0),
+            )
+            kumbung_incomes.append(inc)
+            all_total_income += inc.total_income
+            all_total_kg += inc.total_kg
+            all_today_income += inc.today_income
+
     return HomeSummaryResponse(
         date=target_date,
         today_kg=float(row.get("today_kg", 0.0) or 0.0),
         today_income=int(row.get("today_income", 0) or 0),
         delta_pct=float(row.get("delta_pct", 0.0) or 0.0),
         kumbung_id=str(row["kumbung_id"]) if row.get("kumbung_id") else None,
-        kumbung_name=str(row.get("kumbung_name") or "Kumbung Blok A"),
+        kumbung_name=str(row.get("kumbung_name") or "Kumbung..."),
         batch_id=str(row["batch_id"]) if row.get("batch_id") else None,
         batch_code=str(row["batch_code"]) if row.get("batch_code") else None,
         total_kumbung_baglogs=int(cycle["total_kumbung_baglogs"]),  # type: ignore[arg-type]
@@ -121,6 +146,10 @@ async def get_summary(
         baglog_breakdown=cycle["baglog_breakdown"],  # type: ignore[arg-type]
         self_check=self_check,
         recent_harvests=recent_harvests,
+        all_kumbungs_total_income=all_total_income,
+        all_kumbungs_total_kg=all_total_kg,
+        all_kumbungs_today_income=all_today_income,
+        kumbung_incomes=kumbung_incomes,
     )
 
 

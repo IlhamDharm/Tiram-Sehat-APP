@@ -8,6 +8,7 @@ import '../../core/components/section_card.dart';
 import '../../core/components/segmented_tabs.dart';
 import '../../core/components/action_button.dart';
 import '../../core/format/format_helper.dart';
+import '../../core/network/api_providers.dart';
 import '../harvest/presentation/providers/harvest_provider.dart';
 import 'data/services/report_pdf_service.dart';
 import 'domain/models/report_data.dart';
@@ -29,9 +30,6 @@ class ReportScreen extends ConsumerStatefulWidget {
 class _ReportScreenState extends ConsumerState<ReportScreen> {
   int _selectedTabIndex = 0;
   static const _tabs = ['Minggu Ini', 'Bulan Ini', 'Tahun Ini'];
-
-  /// Ringkasan statis (kartu efisiensi & kerugian) dari layer data laporan.
-  ReportData get _report => ref.watch(reportProvider);
 
   Future<void> _handleExportPdf({
     required WeeklyReportSummary weekly,
@@ -235,6 +233,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
     final yearly = ref.watch(yearlyHarvestReportProvider);
     final cycle = ref.watch(cycleProvider);
     final homeSummary = ref.watch(homeSummaryProvider).valueOrNull;
+    final role = ref.watch(userRoleProvider);
 
     final double activeKg;
     final int activeIncome;
@@ -290,19 +289,49 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
           const SizedBox(height: AppSpacing.sectionGap),
           _buildAccumulationSection(weekly, monthly, yearly, homeSummary),
           const SizedBox(height: AppSpacing.sectionGap),
-          ActionButton(
-            label: 'Unduh Rekap Laporan Resmi (PDF)',
-            icon: Icons.picture_as_pdf_rounded,
-            variant: ActionVariant.secondary,
-            fullWidth: true,
-            onPress: () => _handleExportPdf(
-              weekly: weekly,
-              monthly: monthly,
-              activePeriodName: activePeriodName,
-              activeKg: activeKg,
-              activeIncome: activeIncome,
+          if (role.isPengelola)
+            ActionButton(
+              label: 'Unduh Rekap Laporan Resmi (PDF)',
+              icon: Icons.picture_as_pdf_rounded,
+              variant: ActionVariant.secondary,
+              fullWidth: true,
+              onPress: () => _handleExportPdf(
+                weekly: weekly,
+                monthly: monthly,
+                activePeriodName: activePeriodName,
+                activeKg: activeKg,
+                activeIncome: activeIncome,
+              ),
+            )
+          else
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: AppColors.primary100.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.visibility_outlined,
+                    size: 18,
+                    color: AppColors.primary800,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Mode Lihat Saja • Ekspor laporan resmi PDF hanya tersedia untuk Pengelola.',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -632,7 +661,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
       harvestValue = weekly.totalKg.toStringAsFixed(1).replaceAll('.', ',');
       harvestDeltaText = '${weekly.deltaKgText} dr pekan lalu';
       harvestDeltaBadge = weekly.deltaPctText;
-      isPositive = weekly.deltaPct >= 0;
+      isPositive = weekly.totalKg >= weekly.prevWeekKg;
 
       incomeTitle = 'Penghasilan Minggu Ini';
       incomeValue = FormatHelper.rupiah(weekly.totalIncome);
@@ -642,7 +671,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
       harvestValue = monthly.totalKg.toStringAsFixed(1).replaceAll('.', ',');
       harvestDeltaText = '${monthly.deltaKgText} dr bulan lalu';
       harvestDeltaBadge = monthly.deltaPctText;
-      isPositive = monthly.deltaPct >= 0;
+      isPositive = monthly.totalKg >= monthly.prevMonthKg;
 
       incomeTitle = 'Penghasilan Bulan Ini';
       incomeValue = FormatHelper.rupiah(monthly.totalIncome);
@@ -650,9 +679,9 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
     } else {
       harvestTitle = 'Total Panen Tahun Ini';
       harvestValue = yearly.totalKg.toStringAsFixed(1).replaceAll('.', ',');
-      harvestDeltaText = 'Akumulasi tahunan';
-      harvestDeltaBadge = '+12,0%';
-      isPositive = true;
+      harvestDeltaText = '${yearly.deltaKgText} dr tahun lalu';
+      harvestDeltaBadge = yearly.deltaPctText;
+      isPositive = yearly.totalKg >= yearly.prevYearKg;
 
       incomeTitle = 'Penghasilan Tahun Ini';
       incomeValue = FormatHelper.rupiah(yearly.totalIncome);
@@ -888,13 +917,11 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
       chartLabels = yearly.quarterLabels;
     }
 
-    // Data didapatkan dari Beranda (homeSummary)
-    final totalCount = homeSummary?.activeBaglogs ?? _report.totalBaglog;
-    final healthyCount = homeSummary?.healthyBaglogs ?? _report.healthy;
-    final infectedCount = homeSummary?.contaminatedBaglogs ?? _report.contaminated;
-    final healthRatio = (homeSummary != null && homeSummary.activeBaglogs > 0)
-        ? (homeSummary.healthyBaglogs / homeSummary.activeBaglogs)
-        : _report.success;
+    // Data didapatkan dari Beranda (homeSummary), default 0 bila belum ada data
+    final totalCount = homeSummary?.activeBaglogs ?? 0;
+    final healthyCount = homeSummary?.healthyBaglogs ?? 0;
+    final infectedCount = homeSummary?.contaminatedBaglogs ?? 0;
+    final healthRatio = totalCount > 0 ? (healthyCount / totalCount) : 0.0;
     final healthRatioPct = (healthRatio * 100).toStringAsFixed(1).replaceAll('.', ',');
 
     return SectionCard(
@@ -1106,7 +1133,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
     }
 
     // Estimasi Kerugian dari total baglog yang dibuang / harus dibuang (Beranda)
-    final discardedBaglogs = homeSummary?.discardedBaglogs ?? 75;
+    final discardedBaglogs = homeSummary?.discardedBaglogs ?? 0;
     const int baglogUnitCost = 3000;
     final estimatedLoss = discardedBaglogs * baglogUnitCost;
 

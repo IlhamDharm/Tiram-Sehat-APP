@@ -30,7 +30,10 @@ async def _build_token_response(user: dict, ip: str | None = None, ua: str | Non
         async with conn.transaction():
             await repo.save_refresh_token(conn, user_id, refresh_hash, expires_at, ip, ua)
 
-    kumbungs = await repo.get_user_kumbungs(user_id)
+    kumbungs = await repo.get_user_kumbungs(user_id, user["role"])
+    active_kid = await repo.get_active_kumbung_id(user_id)
+    if not active_kid and kumbungs:
+        active_kid = str(kumbungs[0]["id"])
 
     return TokenResponse(
         access_token=access,
@@ -41,21 +44,52 @@ async def _build_token_response(user: dict, ip: str | None = None, ua: str | Non
             name=user["name"],
             farmer_id=user.get("farmer_id"),
             role=user["role"],
+            active_kumbung_id=active_kid,
             kumbungs=[
-                KumbungBrief(id=str(k["id"]), code=k["code"], name=k["name"], is_primary=k["is_primary"])
+                KumbungBrief(
+                    id=str(k["id"]),
+                    code=k["code"],
+                    name=k["name"],
+                    manager_id=str(k["manager_id"]) if k.get("manager_id") else None,
+                    is_primary=bool(k.get("is_primary", False)),
+                )
                 for k in kumbungs
             ],
         ),
     ).model_dump()
 
 
-async def login_with_pin(identifier: str, pin: str, ip: str | None = None, ua: str | None = None) -> dict:
-    """Authenticate a user by phone/farmer_id + PIN."""
+async def login_with_pin(
+    identifier: str,
+    pin: str,
+    expected_role: str | None = None,
+    ip: str | None = None,
+    ua: str | None = None,
+) -> dict:
+    """Authenticate a user by phone/farmer_id + PIN and optional role check."""
     user = await repo.find_user_by_identifier(identifier)
     if not user:
         raise AppException(401, "UNAUTHENTICATED", "Identifier atau PIN salah")
     if not verify_pin(pin, user["pin_hash"]):
         raise AppException(401, "UNAUTHENTICATED", "Identifier atau PIN salah")
+
+    if expected_role:
+        exp = expected_role.strip().lower()
+        actual = str(user.get("role") or "farmer").lower()
+        is_actual_manager = actual in ("officer", "admin", "pengelola")
+        if exp in ("officer", "admin", "pengelola") and not is_actual_manager:
+            raise AppException(
+                403,
+                "ROLE_MISMATCH",
+                "Akun ini terdaftar sebagai Petani. Silakan pilih role Petani untuk masuk.",
+            )
+        if exp in ("farmer", "petani") and is_actual_manager:
+            raise AppException(
+                403,
+                "ROLE_MISMATCH",
+                "Akun ini terdaftar sebagai Pengelola. Silakan pilih role Pengelola untuk masuk.",
+            )
+
     return await _build_token_response(user, ip, ua)
 
 

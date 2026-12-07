@@ -25,7 +25,13 @@ final harvestRepositoryProvider = Provider<HarvestRepository>((ref) {
 /// modul laporan (agregasi mingguan/bulanan) bisa ikut memakai state yang sama.
 final harvestControllerProvider =
     StateNotifierProvider<HarvestController, List<HarvestEntry>>((ref) {
-  return HarvestController(ref.watch(harvestRepositoryProvider));
+  final activeKumbungId = ref.watch(activeKumbungIdProvider);
+  final hasToken = ref.watch(apiClientProvider).hasToken;
+  return HarvestController(
+    ref.watch(harvestRepositoryProvider),
+    activeKumbungId: activeKumbungId,
+    hasToken: hasToken,
+  );
 });
 
 final harvestListProvider = harvestControllerProvider;
@@ -42,15 +48,23 @@ final latestHarvestProvider = Provider<HarvestEntry>((ref) {
 });
 
 class HarvestController extends StateNotifier<List<HarvestEntry>> {
-  HarvestController(this._repository) : super(_repository.getHistory()) {
+  HarvestController(
+    this._repository, {
+    this.activeKumbungId,
+    this.hasToken = false,
+  }) : super(hasToken ? const [] : _repository.getHistory()) {
     fetchRemote();
   }
 
   final HarvestRepository _repository;
+  final String? activeKumbungId;
+  final bool hasToken;
 
   Future<void> fetchRemote() async {
-    final remoteList = await _repository.fetchRemoteHistory();
-    if (remoteList != null && remoteList.isNotEmpty) {
+    final remoteList = await _repository.fetchRemoteHistory(
+      kumbungId: activeKumbungId,
+    );
+    if (remoteList != null) {
       state = remoteList..sort((a, b) => b.dateTime.compareTo(a.dateTime));
     }
   }
@@ -60,7 +74,7 @@ class HarvestController extends StateNotifier<List<HarvestEntry>> {
   Future<void> add(HarvestEntry entry) async {
     state = [entry, ...state]
       ..sort((a, b) => b.dateTime.compareTo(a.dateTime));
-    await _repository.createHarvest(entry);
+    await _repository.createHarvest(entry, kumbungId: activeKumbungId);
   }
 
   void addHarvest(HarvestEntry entry) => add(entry);

@@ -39,9 +39,23 @@ void main() {
     expect(find.text('Ketik 4–6 angka PIN'), findsOneWidget);
     expect(find.text('Lupa PIN?'), findsOneWidget);
     expect(find.text('Masuk ke Kumbung'), findsOneWidget);
-    expect(find.textContaining('Petani baru?'), findsOneWidget);
-    expect(find.text('Registrasi Akun'), findsOneWidget);
+    expect(find.text('Pengelola'), findsOneWidget);
+    expect(find.text('Petani'), findsOneWidget);
+    expect(find.text('Registrasi Akun'), findsNothing);
+    expect(
+      find.textContaining('Hubungi Pengelola untuk pembuatan akun Petani'),
+      findsOneWidget,
+    );
     expect(find.textContaining('Pengurus BUMDes'), findsNothing);
+
+    // Pilih role Pengelola mengubah teks bantuan ke Admin
+    await tester.tap(find.text('Pengelola'));
+    await tester.pumpAndSettle();
+    expect(find.text('Selamat Datang, Pengelola!'), findsOneWidget);
+    expect(
+      find.textContaining('Hubungi Admin untuk pembuatan akun Pengelola'),
+      findsOneWidget,
+    );
 
     // Login dengan Google telah dihapus
     expect(find.text('ATAU'), findsNothing);
@@ -76,7 +90,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Lupa PIN?'));
+    final lupaPin = find.text('Lupa PIN?');
+    await tester.ensureVisible(lupaPin);
+    await tester.tap(lupaPin);
     await tester.pumpAndSettle();
 
     expect(find.text('Lupa PIN Masuk?'), findsOneWidget);
@@ -214,15 +230,15 @@ void main() {
     expect(container.read(refreshTokenProvider), 'rft-test-456');
   });
 
-  testWidgets('Mengetuk Registrasi Akun membuka RegisterScreen dan registrasi berhasil',
+  testWidgets('Memilih role Pengelola dan login berhasil menyimpan user role',
       (WidgetTester tester) async {
     bool loginSuccessCalled = false;
     final mockApi = ApiClient(
       baseUrl: 'http://example.test',
       client: MockClient(
         (_) async => http.Response(
-          '{"data":{"access_token":"jwt-reg-789","refresh_token":"rft-reg-012"}}',
-          201,
+          '{"data":{"access_token":"jwt-mgr-789","refresh_token":"rft-mgr-012","user":{"id":"u1","name":"Pak Pengelola","role":"officer","kumbungs":[]}}}',
+          200,
         ),
       ),
     );
@@ -247,29 +263,22 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final regLink = find.text('Registrasi Akun');
-    await tester.ensureVisible(regLink);
-    await tester.tap(regLink);
+    await tester.tap(find.text('Pengelola'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(RegisterScreen), findsOneWidget);
-    expect(find.text('Daftar Akun Petani'), findsOneWidget);
-
     final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), 'Siti Aminah');
-    await tester.enterText(fields.at(1), '081299998888');
-    await tester.enterText(fields.at(2), 'PETANI-002');
-    await tester.enterText(fields.at(3), '123456');
-    await tester.enterText(fields.at(4), '123456');
+    await tester.enterText(fields.at(0), '081299998888');
+    await tester.enterText(fields.at(1), '123456');
     await tester.pump();
 
-    final submitBtn = find.text('Daftar Sekarang');
+    final submitBtn = find.text('Masuk ke Kumbung');
     await tester.ensureVisible(submitBtn);
     await tester.tap(submitBtn);
     await tester.pumpAndSettle();
 
     expect(loginSuccessCalled, isTrue);
-    expect(container.read(authTokenProvider), 'jwt-reg-789');
+    expect(container.read(authTokenProvider), 'jwt-mgr-789');
+    expect(container.read(userRoleProvider).isPengelola, isTrue);
   });
 
   testWidgets('RegisterScreen menolak konfirmasi PIN yang tidak cocok',

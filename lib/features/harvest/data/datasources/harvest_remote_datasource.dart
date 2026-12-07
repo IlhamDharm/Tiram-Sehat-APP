@@ -6,20 +6,23 @@ class HarvestRemoteDataSource {
 
   HarvestRemoteDataSource(this._api);
 
-  Future<void> createHarvest(HarvestEntry entry) async {
+  Future<void> createHarvest(HarvestEntry entry, {String? kumbungId}) async {
     final res = await _api.post('/api/v1/harvests', body: {
       'harvested_at': entry.dateTime.toIso8601String(),
       'weight_kg': entry.weightKg,
       'price_per_kg': entry.pricePerKg,
       'note': entry.note,
+      if (kumbungId != null && kumbungId.isNotEmpty) 'kumbung_id': kumbungId,
     });
     if (res.error != null) {
       throw Exception(res.error!.message);
     }
   }
 
-  Future<List<HarvestEntry>> fetchHarvests() async {
-    final res = await _api.get('/api/v1/harvests');
+  Future<List<HarvestEntry>> fetchHarvests({String? kumbungId}) async {
+    final res = await _api.get('/api/v1/harvests', query: {
+      if (kumbungId != null && kumbungId.isNotEmpty) 'kumbung_id': kumbungId,
+    });
     if (res.error != null || res.data == null) {
       throw Exception(res.error?.message ?? 'Gagal memuat data panen');
     }

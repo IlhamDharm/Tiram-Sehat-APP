@@ -113,19 +113,19 @@ async def create_user(
     return user  # type: ignore[return-value]
 
 
-async def get_user_kumbungs(user_id: str) -> list[dict]:
-    """Return kumbungs assigned to the user."""
-    async with get_connection() as conn:
-        cur = await conn.execute(
-            """
-            SELECT k.id, k.code, k.name, uka.is_primary
-            FROM user_kumbung_assignments uka
-            JOIN kumbungs k ON k.id = uka.kumbung_id
-            WHERE uka.user_id = %(uid)s AND k.is_active = TRUE
-            """,
-            {"uid": user_id},
-        )
-        return await cur.fetchall()  # type: ignore[return-value]
+async def get_user_kumbungs(user_id: str, role: str = "farmer") -> list[dict]:
+    """Return kumbungs accessible to the user (via M2M kumbung_managers or manager_farmer_relations)."""
+    from app.modules.kumbungs.repository import list_accessible_kumbungs
+
+    return await list_accessible_kumbungs(user_id, role)
+
+
+async def get_active_kumbung_id(user_id: str) -> str | None:
+    row = await fetch_one(
+        "SELECT active_kumbung_id::text AS kid FROM user_preferences WHERE user_id = %(uid)s::uuid",
+        {"uid": user_id},
+    )
+    return row["kid"] if row and row.get("kid") else None
 
 
 async def save_refresh_token(
