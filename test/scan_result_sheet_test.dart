@@ -56,7 +56,7 @@ void main() {
       find.text('Kontaminasi jamur hijau (Trichoderma sp.) pada baglog.'),
       findsOneWidget,
     );
-    expect(find.text('Cukup Yakin'), findsOneWidget);
+    expect(find.text('Keyakinan Sedang'), findsOneWidget);
     expect(find.text('Distribusi Probabilitas Kelas'), findsOneWidget);
     expect(find.text('Healthy (Baglog Sehat)'), findsOneWidget);
     expect(find.text('Black Mold'), findsOneWidget);

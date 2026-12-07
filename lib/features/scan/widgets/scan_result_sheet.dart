@@ -84,6 +84,8 @@ class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
 
   @override
   Widget build(BuildContext context) {
+    final isUnknown = widget.result.severity == ScanSeverity.unknown;
+
     return SingleChildScrollView(
       controller: widget.scrollController,
       physics: const ClampingScrollPhysics(),
@@ -99,47 +101,58 @@ class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
           _DiagnosisHeader(result: widget.result),
           const SizedBox(height: AppSpacing.s4),
           _ConfidenceCard(result: widget.result),
-          const SizedBox(height: AppSpacing.sectionGap),
-          _FieldDecisionSection(
-            result: widget.result,
-            capturedBytes: widget.capturedBytes,
-          ),
-          const SizedBox(height: AppSpacing.sectionGap),
-          _MitigationCard(result: widget.result),
-          const SizedBox(height: AppSpacing.sectionGap),
-          _LocationForm(
-            kumbungController: _kumbungController,
-            rakController: _rakController,
-            barisController: _barisController,
-            kolomController: _kolomController,
-            showError: _showError,
-            previewCode: _previewLocation?.code,
-            onInputChanged: () {
-              setState(() {
-                if (_showError) _showError = false;
-              });
-            },
-          ),
-          const SizedBox(height: AppSpacing.s4),
-          ActionButton(
-            label: _isSaved
-                ? 'Sudah Disimpan ke Riwayat'
-                : 'Simpan ke Riwayat Scan',
-            icon: _isSaved
-                ? Icons.check_circle_rounded
-                : Icons.bookmark_add_rounded,
-            variant: _isSaved ? ActionVariant.secondary : ActionVariant.primary,
-            fullWidth: true,
-            onPress: _isSaved ? null : _handleSave,
-          ),
-          const SizedBox(height: AppSpacing.s3),
-          ActionButton(
-            label: 'Scan Baglog Lainnya',
-            icon: Icons.photo_camera_rounded,
-            variant: ActionVariant.secondary,
-            fullWidth: true,
-            onPress: widget.onScanAgain,
-          ),
+          if (isUnknown) ...[
+            const SizedBox(height: AppSpacing.sectionGap),
+            ActionButton(
+              label: 'Foto Ulang',
+              icon: Icons.photo_camera_rounded,
+              variant: ActionVariant.primary,
+              fullWidth: true,
+              onPress: widget.onScanAgain,
+            ),
+          ] else ...[
+            const SizedBox(height: AppSpacing.sectionGap),
+            _FieldDecisionSection(
+              result: widget.result,
+              capturedBytes: widget.capturedBytes,
+            ),
+            const SizedBox(height: AppSpacing.sectionGap),
+            _MitigationCard(result: widget.result),
+            const SizedBox(height: AppSpacing.sectionGap),
+            _LocationForm(
+              kumbungController: _kumbungController,
+              rakController: _rakController,
+              barisController: _barisController,
+              kolomController: _kolomController,
+              showError: _showError,
+              previewCode: _previewLocation?.code,
+              onInputChanged: () {
+                setState(() {
+                  if (_showError) _showError = false;
+                });
+              },
+            ),
+            const SizedBox(height: AppSpacing.s4),
+            ActionButton(
+              label: _isSaved
+                  ? 'Sudah Disimpan ke Riwayat'
+                  : 'Simpan ke Riwayat Scan',
+              icon: _isSaved
+                  ? Icons.check_circle_rounded
+                  : Icons.bookmark_add_rounded,
+              variant: _isSaved ? ActionVariant.secondary : ActionVariant.primary,
+              fullWidth: true,
+              onPress: _isSaved ? null : _handleSave,
+            ),
+            const SizedBox(height: AppSpacing.s3),
+            ActionButton(
+              label: 'Scan Baglog Lainnya',
+              icon: Icons.photo_camera_rounded,
+              variant: ActionVariant.secondary,
+              fullWidth: true,
+              onPress: widget.onScanAgain,
+            ),
+          ],
         ],
       ),
     );
@@ -459,18 +472,21 @@ class _DiagnosisHeader extends StatelessWidget {
     ScanSeverity.healthy => 'Sehat Produktif',
     ScanSeverity.mustDiscard => 'Harus Dibuang',
     ScanSeverity.treatable => 'Bisa Diobati',
+    ScanSeverity.unknown => 'Tidak Teridentifikasi',
   };
 
   StatusTone get _badgeTone => switch (result.severity) {
     ScanSeverity.healthy => StatusTone.success,
     ScanSeverity.mustDiscard => StatusTone.danger,
     ScanSeverity.treatable => StatusTone.warning,
+    ScanSeverity.unknown => StatusTone.neutral,
   };
 
   @override
   Widget build(BuildContext context) {
     final description = result.description?.trim();
     final mlLabel = result.mlLabel?.trim();
+    final isUnknown = result.severity == ScanSeverity.unknown;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -479,7 +495,7 @@ class _DiagnosisHeader extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                'HASIL DIAGNOSA VISUAL',
+                isUnknown ? 'HASIL PEMINDAIAN' : 'HASIL DIAGNOSA VISUAL',
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -605,9 +621,9 @@ class _ConfidenceCard extends StatelessWidget {
   const _ConfidenceCard({required this.result});
 
   String get _confidenceTierLabel {
-    if (result.confidence >= 0.85) return 'Sangat Yakin';
-    if (result.confidence >= 0.65) return 'Cukup Yakin';
-    return 'Perlu Verifikasi';
+    if (result.confidence >= 0.85) return 'Keyakinan Tinggi';
+    if (result.confidence >= 0.65) return 'Keyakinan Sedang';
+    return 'Keyakinan Rendah';
   }
 
   Color get _confidenceTierColor {

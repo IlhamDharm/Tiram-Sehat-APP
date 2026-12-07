@@ -13,6 +13,8 @@ import '../../core/network/api_providers.dart';
 import '../../core/services/scan_api_service.dart';
 import '../history/presentation/providers/history_provider.dart';
 import 'data/services/offline_sync_manager.dart';
+import 'data/services/on_device_classifier_service.dart';
+import 'data/services/tflite_classifier.dart';
 import 'domain/models/baglog_location.dart';
 import 'domain/models/scan_result.dart';
 import 'widgets/app_camera_preview.dart';
@@ -56,6 +58,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _initializeCamera();
+    // Muat model lebih awal supaya scan pertama tidak menunggu inisialisasi.
+    OnDeviceClassifierService.warmup();
   }
 
   @override
@@ -428,6 +432,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
         _scanResult = result;
         _phase = ScanPhase.result;
       });
+    } on ClassifierException catch (e) {
+      debugPrint('On-device inference error: $e');
+      if (!mounted) return;
+      setState(() {
+        _scanError = e.message;
+        _phase = ScanPhase.result;
+      });
     } catch (e) {
       debugPrint('Backend TFLite inference error: $e');
       if (!mounted) return;
@@ -465,6 +476,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     ScanResult activeResult,
     BaglogLocation location,
   ) async {
+    if (activeResult.severity == ScanSeverity.unknown) return;
     if (_isSavingHistory) return;
     _isSavingHistory = true;
 
@@ -493,6 +505,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       ScanSeverity.healthy => 'healthy',
       ScanSeverity.mustDiscard => 'must_discard',
       ScanSeverity.treatable => 'treatable',
+      ScanSeverity.unknown =>
+        throw StateError('Hasil tidak teridentifikasi tidak boleh disimpan'),
     };
 
     var uploadedToServer = false;
@@ -866,12 +880,14 @@ class _DetectionBox extends StatelessWidget {
     ScanSeverity.healthy => AppColors.primary600,
     ScanSeverity.mustDiscard => AppColors.danger600,
     ScanSeverity.treatable => AppColors.warning500,
+    ScanSeverity.unknown => AppColors.textMuted,
   };
 
   String get _badgePrefix => switch (result.severity) {
     ScanSeverity.healthy => '✓',
     ScanSeverity.mustDiscard => '⚠',
     ScanSeverity.treatable => '⚠',
+    ScanSeverity.unknown => '?',
   };
 
   @override
