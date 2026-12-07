@@ -2,9 +2,74 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:tiram_sehat/features/history/data/datasources/history_local_datasource.dart';
+import 'package:tiram_sehat/features/history/domain/models/history_item.dart';
 import 'package:tiram_sehat/features/history/history_detail_screen.dart';
 import 'package:tiram_sehat/features/history/history_screen.dart';
 import 'package:tiram_sehat/features/history/manual_inspection_screen.dart';
+import 'package:tiram_sehat/features/history/presentation/providers/history_provider.dart';
+
+const _historySeed = <HistoryItem>[
+  HistoryItem(
+    id: 'h-green',
+    name: 'Green Mold (Trichoderma sp.)',
+    badge: 'Bisa Diobati',
+    tone: 'warning',
+    when: 'Hari ini, 08:00',
+    rack: '1-1-1-1',
+    col: 1,
+    category: HistorySectionCategory.actionRequired,
+    status: 'Status: Menunggu Desinfeksi',
+    tag: 'Scan Kamera',
+    actionLabel: 'Konfirmasi Selesai Diobati',
+  ),
+  HistoryItem(
+    id: 'h-black',
+    name: 'Black Bread Mold (Rhizopus)',
+    badge: 'Harus Dibuang',
+    tone: 'danger',
+    when: 'Hari ini, 07:00',
+    rack: '1-1-1-2',
+    col: 2,
+    category: HistorySectionCategory.actionRequired,
+    status: 'Status: Menunggu Pemusnahan',
+    tag: 'Scan Kamera',
+    actionLabel: 'Konfirmasi Buang Baglog',
+  ),
+  HistoryItem(
+    id: 'h-other',
+    name: 'Black Mold (Aspergillus niger)',
+    badge: 'Harus Dibuang',
+    tone: 'danger',
+    when: 'Hari ini, 06:00',
+    rack: '1-1-1-3',
+    col: 3,
+    category: HistorySectionCategory.actionRequired,
+    status: 'Status: Menunggu Pemusnahan',
+    tag: 'Scan Kamera',
+    actionLabel: 'Konfirmasi Buang Baglog',
+  ),
+];
+
+class _FakeHistoryDataSource extends HistoryLocalDataSource {
+  @override
+  List<HistoryItem> getItems() => List.of(_historySeed);
+}
+
+Widget _buildHistoryApp() {
+  return ProviderScope(
+    overrides: [
+      historyLocalDataSourceProvider.overrideWithValue(
+        _FakeHistoryDataSource(),
+      ),
+    ],
+    child: const MaterialApp(
+      home: Scaffold(
+        body: HistoryScreen(),
+      ),
+    ),
+  );
+}
 
 void main() {
   setUpAll(() {
@@ -13,15 +78,7 @@ void main() {
 
   testWidgets('HistoryScreen renders title, search, filter chips, and cards without inline dropdown',
       (WidgetTester tester) async {
-    await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
-          home: Scaffold(
-            body: HistoryScreen(),
-          ),
-        ),
-      ),
-    );
+    await tester.pumpWidget(_buildHistoryApp());
     await tester.pump();
 
     // Pastikan judul dan subtitle tampil
@@ -46,15 +103,7 @@ void main() {
 
   testWidgets('Tapping a history card navigates to HistoryDetailScreen and updates status',
       (WidgetTester tester) async {
-    await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
-          home: Scaffold(
-            body: HistoryScreen(),
-          ),
-        ),
-      ),
-    );
+    await tester.pumpWidget(_buildHistoryApp());
     await tester.pump();
 
     // Ketuk kartu Black Bread Mold (Rhizopus) untuk pindah ke halaman detail
@@ -75,15 +124,7 @@ void main() {
 
   testWidgets('Tapping Inspeksi Manual Baglog opens ManualInspectionScreen and saves entry',
       (WidgetTester tester) async {
-    await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
-          home: Scaffold(
-            body: HistoryScreen(),
-          ),
-        ),
-      ),
-    );
+    await tester.pumpWidget(_buildHistoryApp());
     await tester.pump();
 
     // Scroll ke kartu Inspeksi Manual Baglog di bawah
@@ -95,8 +136,12 @@ void main() {
     expect(find.byType(ManualInspectionScreen), findsOneWidget);
     expect(find.text('Lokasi Baglog'), findsOneWidget);
 
-    // Pilih chip cepat Rak A-01
-    await tester.tap(find.text('Rak A-01'));
+    // Isi lokasi numerik: <kumbung>-<rak>-<baris>-<kolom>
+    final locationFields = find.byType(TextField);
+    await tester.enterText(locationFields.at(0), '1');
+    await tester.enterText(locationFields.at(1), '1');
+    await tester.enterText(locationFields.at(2), '1');
+    await tester.enterText(locationFields.at(3), '1');
     await tester.pump();
 
     // Pilih kondisi Cobweb Mold

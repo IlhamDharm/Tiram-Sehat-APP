@@ -1,9 +1,11 @@
 import 'dart:typed_data';
+
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
+
 import '../../core/theme/tokens.dart';
 import '../../core/components/app_bottom_sheet.dart';
 import '../../core/format/format_helper.dart';
@@ -11,6 +13,7 @@ import '../../core/network/api_providers.dart';
 import '../../core/services/scan_api_service.dart';
 import '../history/presentation/providers/history_provider.dart';
 import 'data/services/offline_sync_manager.dart';
+import 'domain/models/baglog_location.dart';
 import 'domain/models/scan_result.dart';
 import 'widgets/app_camera_preview.dart';
 import 'widgets/scan_viewfinder_screen.dart';
@@ -32,7 +35,8 @@ class ScanScreen extends ConsumerStatefulWidget {
   ConsumerState<ScanScreen> createState() => _ScanScreenState();
 }
 
-class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObserver {
+class _ScanScreenState extends ConsumerState<ScanScreen>
+    with WidgetsBindingObserver {
   CameraController? _controller;
   List<CameraDescription> _cameras = const [];
   bool _isInitializing = true;
@@ -138,7 +142,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
       if (mounted) {
         setState(() {
           _isInitializing = false;
-          _cameraError = 'Terjadi kendala saat mengakses kamera perangkat ($e).';
+          _cameraError =
+              'Terjadi kendala saat mengakses kamera perangkat ($e).';
         });
       }
     }
@@ -181,8 +186,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
       try {
         final minZoom = await _controller!.getMinZoomLevel();
         final maxZoom = await _controller!.getMaxZoomLevel();
-        final targetZoom =
-            nextMacro ? (2.0).clamp(minZoom, maxZoom) : minZoom;
+        final targetZoom = nextMacro ? (2.0).clamp(minZoom, maxZoom) : minZoom;
         await _controller!.setZoomLevel(targetZoom);
         if (mounted) {
           setState(() => _macroOn = nextMacro);
@@ -221,19 +225,155 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
 
   static Uint8List _generateSampleImageBytes() {
     return Uint8List.fromList([
-      0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01,
-      0x01, 0x01, 0x00, 0x48, 0x00, 0x48, 0x00, 0x00, 0xFF, 0xDB, 0x00, 0x43,
-      0x00, 0x08, 0x06, 0x06, 0x07, 0x06, 0x05, 0x08, 0x07, 0x07, 0x07, 0x09,
-      0x09, 0x08, 0x0A, 0x0C, 0x14, 0x0D, 0x0C, 0x0B, 0x0B, 0x0C, 0x19, 0x12,
-      0x13, 0x0F, 0x14, 0x1D, 0x1A, 0x1F, 0x1E, 0x1D, 0x1A, 0x1C, 0x1C, 0x20,
-      0x24, 0x2E, 0x27, 0x20, 0x22, 0x2C, 0x23, 0x1C, 0x1C, 0x28, 0x37, 0x29,
-      0x2C, 0x30, 0x31, 0x34, 0x34, 0x34, 0x1F, 0x27, 0x39, 0x3D, 0x38, 0x32,
-      0x3C, 0x2E, 0x33, 0x34, 0x32, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01,
-      0x00, 0x01, 0x01, 0x01, 0x11, 0x00, 0xFF, 0xC4, 0x00, 0x1F, 0x00, 0x00,
-      0x01, 0x05, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00,
-      0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
-      0x09, 0x0A, 0x0B, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F,
-      0x00, 0xBF, 0x80, 0xFF, 0xD9
+      0xFF,
+      0xD8,
+      0xFF,
+      0xE0,
+      0x00,
+      0x10,
+      0x4A,
+      0x46,
+      0x49,
+      0x46,
+      0x00,
+      0x01,
+      0x01,
+      0x01,
+      0x00,
+      0x48,
+      0x00,
+      0x48,
+      0x00,
+      0x00,
+      0xFF,
+      0xDB,
+      0x00,
+      0x43,
+      0x00,
+      0x08,
+      0x06,
+      0x06,
+      0x07,
+      0x06,
+      0x05,
+      0x08,
+      0x07,
+      0x07,
+      0x07,
+      0x09,
+      0x09,
+      0x08,
+      0x0A,
+      0x0C,
+      0x14,
+      0x0D,
+      0x0C,
+      0x0B,
+      0x0B,
+      0x0C,
+      0x19,
+      0x12,
+      0x13,
+      0x0F,
+      0x14,
+      0x1D,
+      0x1A,
+      0x1F,
+      0x1E,
+      0x1D,
+      0x1A,
+      0x1C,
+      0x1C,
+      0x20,
+      0x24,
+      0x2E,
+      0x27,
+      0x20,
+      0x22,
+      0x2C,
+      0x23,
+      0x1C,
+      0x1C,
+      0x28,
+      0x37,
+      0x29,
+      0x2C,
+      0x30,
+      0x31,
+      0x34,
+      0x34,
+      0x34,
+      0x1F,
+      0x27,
+      0x39,
+      0x3D,
+      0x38,
+      0x32,
+      0x3C,
+      0x2E,
+      0x33,
+      0x34,
+      0x32,
+      0xFF,
+      0xC0,
+      0x00,
+      0x0B,
+      0x08,
+      0x00,
+      0x01,
+      0x00,
+      0x01,
+      0x01,
+      0x01,
+      0x11,
+      0x00,
+      0xFF,
+      0xC4,
+      0x00,
+      0x1F,
+      0x00,
+      0x00,
+      0x01,
+      0x05,
+      0x01,
+      0x01,
+      0x01,
+      0x01,
+      0x01,
+      0x01,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x01,
+      0x02,
+      0x03,
+      0x04,
+      0x05,
+      0x06,
+      0x07,
+      0x08,
+      0x09,
+      0x0A,
+      0x0B,
+      0xFF,
+      0xDA,
+      0x00,
+      0x08,
+      0x01,
+      0x01,
+      0x00,
+      0x00,
+      0x3F,
+      0x00,
+      0xBF,
+      0x80,
+      0xFF,
+      0xD9,
     ]);
   }
 
@@ -293,8 +433,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
       if (!mounted) return;
       setState(() {
         _scanResult = null;
-        _scanError =
-            'Gagal menganalisis gambar di server AI. Pastikan koneksi internet aktif dan server berjalan.';
+        _scanError = 'Gagal menganalisis gambar di server AI. Pastikan koneksi internet aktif dan server berjalan.';
         _phase = ScanPhase.result;
       });
     }
@@ -324,13 +463,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
 
   Future<void> _handleSaveToHistory(
     ScanResult activeResult,
-    String rack,
-    int column,
+    BaglogLocation location,
   ) async {
     if (_isSavingHistory) return;
     _isSavingHistory = true;
 
-    final formattedRack = 'Rak Kumbung ${rack.toUpperCase()}';
+    final formattedRack = location.code;
     var finalResult = ScanResult(
       id: 'scan-${DateTime.now().millisecondsSinceEpoch}',
       diagnosisName: activeResult.diagnosisName,
@@ -340,7 +478,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
       severity: activeResult.severity,
       steps: activeResult.steps,
       rack: formattedRack,
-      column: column,
+      column: location.kolom,
+      location: location,
       scannedAt: activeResult.scannedAt,
       imageUrl: activeResult.imageUrl,
       mlLabel: activeResult.mlLabel,
@@ -364,7 +503,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
           api: api,
           filename: 'scan_${DateTime.now().millisecondsSinceEpoch}.jpg',
           rack: formattedRack,
-          column: column,
+          column: location.kolom,
+          kumbungNo: location.kumbung,
+          rakNo: location.rak,
+          rowNo: location.baris,
           diagnosisName: activeResult.diagnosisName,
           scientificName: activeResult.scientificName,
           confidenceScore: activeResult.confidence,
@@ -397,7 +539,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
           content: Row(
             children: [
               Icon(
-                isCloudSaved ? Icons.cloud_done_rounded : Icons.cloud_off_rounded,
+                isCloudSaved
+                    ? Icons.cloud_done_rounded
+                    : Icons.cloud_off_rounded,
                 color: isCloudSaved ? AppColors.primary400 : Colors.amberAccent,
                 size: 20,
               ),
@@ -415,8 +559,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
               ),
             ],
           ),
-          backgroundColor:
-              isCloudSaved ? AppColors.primary800 : const Color(0xFF5D2E14),
+          backgroundColor: isCloudSaved
+              ? AppColors.primary800
+              : const Color(0xFF5D2E14),
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -431,7 +576,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
 
   @override
   Widget build(BuildContext context) {
-    final isCameraReady = _controller != null &&
+    final isCameraReady =
+        _controller != null &&
         _controller!.value.isInitialized &&
         !_isInitializing &&
         _cameraError == null;
@@ -478,8 +624,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with WidgetsBindingObse
           onToggleFlash: _toggleFlash,
           onClose: _reset,
           onScanAgain: _reset,
-          onSaveToHistory: (rack, column) =>
-              _handleSaveToHistory(activeResult, rack, column),
+          onSaveToHistory: (location) =>
+              _handleSaveToHistory(activeResult, location),
         );
     }
   }
@@ -591,7 +737,7 @@ class _ResultView extends StatelessWidget {
   final VoidCallback onToggleFlash;
   final VoidCallback onClose;
   final VoidCallback onScanAgain;
-  final void Function(String rack, int column) onSaveToHistory;
+  final void Function(BaglogLocation location) onSaveToHistory;
 
   const _ResultView({
     required this.result,
@@ -717,16 +863,16 @@ class _DetectionBox extends StatelessWidget {
   const _DetectionBox({required this.result});
 
   Color get _badgeColor => switch (result.severity) {
-        ScanSeverity.healthy => AppColors.primary600,
-        ScanSeverity.mustDiscard => AppColors.danger600,
-        ScanSeverity.treatable => AppColors.warning500,
-      };
+    ScanSeverity.healthy => AppColors.primary600,
+    ScanSeverity.mustDiscard => AppColors.danger600,
+    ScanSeverity.treatable => AppColors.warning500,
+  };
 
   String get _badgePrefix => switch (result.severity) {
-        ScanSeverity.healthy => '✓',
-        ScanSeverity.mustDiscard => '⚠',
-        ScanSeverity.treatable => '⚠',
-      };
+    ScanSeverity.healthy => '✓',
+    ScanSeverity.mustDiscard => '⚠',
+    ScanSeverity.treatable => '⚠',
+  };
 
   @override
   Widget build(BuildContext context) {

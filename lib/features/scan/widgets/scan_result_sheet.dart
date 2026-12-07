@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../../../core/theme/tokens.dart';
 import '../../../core/components/neu_surface.dart';
 import '../../../core/components/section_card.dart';
@@ -8,13 +9,14 @@ import '../../../core/components/status_badge.dart';
 import '../../../core/components/step_list.dart';
 import '../../../core/components/action_button.dart';
 import '../../../core/format/format_helper.dart';
+import '../domain/models/baglog_location.dart';
 import '../domain/models/scan_result.dart';
 
 class ScanResultSheetContent extends StatefulWidget {
   final ScanResult result;
   final Uint8List? capturedBytes;
   final ScrollController? scrollController;
-  final void Function(String rack, int column) onSaveToHistory;
+  final void Function(BaglogLocation location) onSaveToHistory;
   final VoidCallback onScanAgain;
 
   const ScanResultSheetContent({
@@ -27,32 +29,57 @@ class ScanResultSheetContent extends StatefulWidget {
   });
 
   @override
-  State<ScanResultSheetContent> createState() =>
-      _ScanResultSheetContentState();
+  State<ScanResultSheetContent> createState() => _ScanResultSheetContentState();
 }
 
 class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
-  final TextEditingController _rackController = TextEditingController();
-  int _column = 1;
+  final TextEditingController _kumbungController = TextEditingController();
+  final TextEditingController _rakController = TextEditingController();
+  final TextEditingController _barisController = TextEditingController();
+  final TextEditingController _kolomController = TextEditingController();
   bool _showError = false;
   bool _isSaved = false;
 
   @override
   void dispose() {
-    _rackController.dispose();
+    _kumbungController.dispose();
+    _rakController.dispose();
+    _barisController.dispose();
+    _kolomController.dispose();
     super.dispose();
   }
 
-  bool get _isRackValid => RegExp(r'^[A-Z]$').hasMatch(_rackController.text);
+  int? _parsePart(TextEditingController controller) {
+    final value = int.tryParse(controller.text.trim());
+    if (value == null || value < 1) return null;
+    return value;
+  }
+
+  BaglogLocation? get _previewLocation {
+    final kumbung = _parsePart(_kumbungController);
+    final rak = _parsePart(_rakController);
+    final baris = _parsePart(_barisController);
+    final kolom = _parsePart(_kolomController);
+    if (kumbung == null || rak == null || baris == null || kolom == null) {
+      return null;
+    }
+    return BaglogLocation(
+      kumbung: kumbung,
+      rak: rak,
+      baris: baris,
+      kolom: kolom,
+    );
+  }
 
   void _handleSave() {
     if (_isSaved) return;
-    if (!_isRackValid) {
+    final location = _previewLocation;
+    if (location == null) {
       setState(() => _showError = true);
       return;
     }
     setState(() => _isSaved = true);
-    widget.onSaveToHistory(_rackController.text, _column);
+    widget.onSaveToHistory(location);
   }
 
   @override
@@ -81,18 +108,26 @@ class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
           _MitigationCard(result: widget.result),
           const SizedBox(height: AppSpacing.sectionGap),
           _LocationForm(
-            rackController: _rackController,
-            column: _column,
+            kumbungController: _kumbungController,
+            rakController: _rakController,
+            barisController: _barisController,
+            kolomController: _kolomController,
             showError: _showError,
-            onRackChanged: () {
-              if (_showError) setState(() => _showError = false);
+            previewCode: _previewLocation?.code,
+            onInputChanged: () {
+              setState(() {
+                if (_showError) _showError = false;
+              });
             },
-            onColumnChanged: (value) => setState(() => _column = value),
           ),
           const SizedBox(height: AppSpacing.s4),
           ActionButton(
-            label: _isSaved ? 'Sudah Disimpan ke Riwayat' : 'Simpan ke Riwayat Scan',
-            icon: _isSaved ? Icons.check_circle_rounded : Icons.bookmark_add_rounded,
+            label: _isSaved
+                ? 'Sudah Disimpan ke Riwayat'
+                : 'Simpan ke Riwayat Scan',
+            icon: _isSaved
+                ? Icons.check_circle_rounded
+                : Icons.bookmark_add_rounded,
             variant: _isSaved ? ActionVariant.secondary : ActionVariant.primary,
             fullWidth: true,
             onPress: _isSaved ? null : _handleSave,
@@ -112,28 +147,39 @@ class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
 }
 
 class _LocationForm extends StatelessWidget {
-  final TextEditingController rackController;
-  final int column;
+  final TextEditingController kumbungController;
+  final TextEditingController rakController;
+  final TextEditingController barisController;
+  final TextEditingController kolomController;
   final bool showError;
-  final VoidCallback onRackChanged;
-  final ValueChanged<int> onColumnChanged;
+  final String? previewCode;
+  final VoidCallback onInputChanged;
 
   const _LocationForm({
-    required this.rackController,
-    required this.column,
+    required this.kumbungController,
+    required this.rakController,
+    required this.barisController,
+    required this.kolomController,
     required this.showError,
-    required this.onRackChanged,
-    required this.onColumnChanged,
+    required this.previewCode,
+    required this.onInputChanged,
   });
 
-  void _changeColumn(int delta) {
-    final next = (column + delta).clamp(1, 999);
-    if (next == column) return;
-    onColumnChanged(next);
+  bool _isValid(TextEditingController controller) {
+    final value = int.tryParse(controller.text.trim());
+    return value != null && value >= 1;
   }
+
+  String get _errorMessage =>
+      'Kumbung, rak, baris, dan kolom wajib diisi dengan angka (minimal 1).';
 
   @override
   Widget build(BuildContext context) {
+    final kumbungError = showError && !_isValid(kumbungController);
+    final rakError = showError && !_isValid(rakController);
+    final barisError = showError && !_isValid(barisController);
+    final kolomError = showError && !_isValid(kolomController);
+
     return NeuSurface(
       variant: NeuVariant.raised,
       radius: AppRadius.tile,
@@ -171,7 +217,7 @@ class _LocationForm extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Tentukan rak dan kolom sebelum menyimpan.',
+                      'Isi kumbung, rak, baris, dan kolom sebelum menyimpan.',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         fontWeight: FontWeight.w400,
@@ -188,89 +234,91 @@ class _LocationForm extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                width: 84,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const _FieldLabel('Rak'),
-                    const SizedBox(height: AppSpacing.s2),
-                    TextField(
-                      controller: rackController,
-                      onChanged: (_) => onRackChanged(),
-                      textAlign: TextAlign.center,
-                      textCapitalization: TextCapitalization.characters,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp('[a-zA-Z]')),
-                        LengthLimitingTextInputFormatter(1),
-                        _UpperCaseTextFormatter(),
-                      ],
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'A',
-                        hintStyle: GoogleFonts.plusJakartaSans(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textMuted,
-                        ),
-                        filled: true,
-                        fillColor: showError
-                            ? AppColors.danger100
-                            : AppColors.surfaceInset,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.tile),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                  ],
+              Expanded(
+                child: _LocationField(
+                  label: 'Kumbung',
+                  controller: kumbungController,
+                  hint: '1',
+                  hasError: kumbungError,
+                  onChanged: onInputChanged,
                 ),
               ),
-              const SizedBox(width: AppSpacing.s4),
+              const _FieldSeparator(),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const _FieldLabel('Kolom'),
-                    const SizedBox(height: AppSpacing.s2),
-                    Row(
-                      children: [
-                        _StepButton(
-                          icon: Icons.remove_rounded,
-                          onTap: () => _changeColumn(-1),
-                        ),
-                        Expanded(
-                          child: Center(
-                            child: Text(
-                              '$column',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ),
-                        _StepButton(
-                          icon: Icons.add_rounded,
-                          onTap: () => _changeColumn(1),
-                        ),
-                      ],
-                    ),
-                  ],
+                child: _LocationField(
+                  label: 'Rak',
+                  controller: rakController,
+                  hint: '2',
+                  hasError: rakError,
+                  onChanged: onInputChanged,
+                ),
+              ),
+              const _FieldSeparator(),
+              Expanded(
+                child: _LocationField(
+                  label: 'Baris',
+                  controller: barisController,
+                  hint: '3',
+                  hasError: barisError,
+                  onChanged: onInputChanged,
+                ),
+              ),
+              const _FieldSeparator(),
+              Expanded(
+                child: _LocationField(
+                  label: 'Kolom',
+                  controller: kolomController,
+                  hint: '4',
+                  hasError: kolomError,
+                  onChanged: onInputChanged,
                 ),
               ),
             ],
           ),
+          const SizedBox(height: AppSpacing.s3),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.s3,
+              vertical: AppSpacing.s2,
+            ),
+            decoration: BoxDecoration(
+              color: previewCode != null
+                  ? AppColors.primary100
+                  : AppColors.surfaceInset,
+              borderRadius: BorderRadius.circular(AppRadius.tile),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.qr_code_2_rounded,
+                  size: 16,
+                  color: previewCode != null
+                      ? AppColors.primary800
+                      : AppColors.textMuted,
+                ),
+                const SizedBox(width: AppSpacing.s2),
+                Text(
+                  previewCode != null
+                      ? 'Kode Lokasi: $previewCode'
+                      : 'Contoh format: 1-2-3-4',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: previewCode != null
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    color: previewCode != null
+                        ? AppColors.primary800
+                        : AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
           if (showError) ...[
             const SizedBox(height: AppSpacing.s2),
             Text(
-              'Rak wajib diisi (huruf A-Z).',
+              _errorMessage,
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
@@ -326,37 +374,79 @@ class _FieldLabel extends StatelessWidget {
   }
 }
 
-class _StepButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
+class _LocationField extends StatelessWidget {
+  final String label;
+  final TextEditingController controller;
+  final String hint;
+  final bool hasError;
+  final VoidCallback onChanged;
 
-  const _StepButton({required this.icon, required this.onTap});
+  const _LocationField({
+    required this.label,
+    required this.controller,
+    required this.hint,
+    required this.hasError,
+    required this.onChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: AppSpacing.tapTargetMin,
-        height: AppSpacing.tapTargetMin,
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(AppRadius.tile),
-          boxShadow: AppShadows.raisedSm,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _FieldLabel(label),
+        const SizedBox(height: AppSpacing.s2),
+        TextField(
+          controller: controller,
+          onChanged: (_) => onChanged(),
+          textAlign: TextAlign.center,
+          keyboardType: TextInputType.number,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(3),
+          ],
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: GoogleFonts.plusJakartaSans(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textMuted,
+            ),
+            filled: true,
+            fillColor: hasError ? AppColors.danger100 : AppColors.surfaceInset,
+            contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.tile),
+              borderSide: BorderSide.none,
+            ),
+          ),
         ),
-        child: Icon(icon, color: AppColors.primary800, size: 22),
-      ),
+      ],
     );
   }
 }
 
-class _UpperCaseTextFormatter extends TextInputFormatter {
+class _FieldSeparator extends StatelessWidget {
+  const _FieldSeparator();
+
   @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    return newValue.copyWith(text: newValue.text.toUpperCase());
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 34, left: 4, right: 4),
+      child: Text(
+        '-',
+        style: GoogleFonts.plusJakartaSans(
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          color: AppColors.textSecondary,
+        ),
+      ),
+    );
   }
 }
 
@@ -366,16 +456,16 @@ class _DiagnosisHeader extends StatelessWidget {
   const _DiagnosisHeader({required this.result});
 
   String get _badgeLabel => switch (result.severity) {
-        ScanSeverity.healthy => 'Sehat Produktif',
-        ScanSeverity.mustDiscard => 'Harus Dibuang',
-        ScanSeverity.treatable => 'Bisa Diobati',
-      };
+    ScanSeverity.healthy => 'Sehat Produktif',
+    ScanSeverity.mustDiscard => 'Harus Dibuang',
+    ScanSeverity.treatable => 'Bisa Diobati',
+  };
 
   StatusTone get _badgeTone => switch (result.severity) {
-        ScanSeverity.healthy => StatusTone.success,
-        ScanSeverity.mustDiscard => StatusTone.danger,
-        ScanSeverity.treatable => StatusTone.warning,
-      };
+    ScanSeverity.healthy => StatusTone.success,
+    ScanSeverity.mustDiscard => StatusTone.danger,
+    ScanSeverity.treatable => StatusTone.warning,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -399,11 +489,7 @@ class _DiagnosisHeader extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppSpacing.s2),
-            StatusBadge(
-              label: _badgeLabel,
-              tone: _badgeTone,
-              solid: true,
-            ),
+            StatusBadge(label: _badgeLabel, tone: _badgeTone, solid: true),
           ],
         ),
         const SizedBox(height: AppSpacing.s2),
@@ -536,14 +622,11 @@ class _ConfidenceCard extends StatelessWidget {
         label: 'Healthy (Baglog Sehat)',
         color: AppColors.success600,
       ),
-      'greenmold' || 'green_mold' => (
-        label: 'Green Mold',
-        color: AppColors.warning500,
-      ),
-      'blackmold' || 'black_mold' || 'black_bread_mold' => (
-        label: 'Black Mold',
-        color: AppColors.danger600,
-      ),
+      'greenmold' ||
+      'green_mold' => (label: 'Green Mold', color: AppColors.warning500),
+      'blackmold' ||
+      'black_mold' ||
+      'black_bread_mold' => (label: 'Black Mold', color: AppColors.danger600),
       _ => (label: key, color: AppColors.primary600),
     };
   }
@@ -619,7 +702,7 @@ class _ConfidenceCard extends StatelessWidget {
               final meta = _classPresentation(entry.key);
               final isPredicted =
                   entry.key.toLowerCase() == result.mlLabel?.toLowerCase() ||
-                      (result.mlLabel == null && idx == 0);
+                  (result.mlLabel == null && idx == 0);
               return Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.s2),
                 child: _ProbabilityBreakdownRow(
@@ -737,14 +820,14 @@ class _FieldGuidance {
 
   factory _FieldGuidance.fromResult(ScanResult result) {
     final normalizedLabel = (result.mlLabel ?? '').trim().toLowerCase();
-    if (result.severity == ScanSeverity.healthy || normalizedLabel == 'healthy') {
+    if (result.severity == ScanSeverity.healthy ||
+        normalizedLabel == 'healthy') {
       return const _FieldGuidance(
         badgeLabel: 'Healthy',
         decision: 'Aman — pertahankan di rak produksi',
         risk: 'Rendah (tidak ada kontaminasi terdeteksi)',
         thresholdLabel: 'Kondisi Ideal',
-        threshold:
-            'Miselium putih padat merata tanpa bercak hijau/hitam atau lendir bau asam.',
+        threshold: 'Miselium putih padat merata tanpa bercak hijau/hitam atau lendir bau asam.',
         toolsLabel: 'Kebutuhan Rawat',
         tools: 'Semprotan kabut air bersih & sirkulasi udara kumbung teratur',
         recheck: 'Pantau rutin saat jadwal inspeksi harian berikutnya',
@@ -759,12 +842,13 @@ class _FieldGuidance {
       return const _FieldGuidance(
         badgeLabel: 'Black Mold',
         decision: 'Bungkus rapat & musnahkan hari ini',
-        risk: 'Sangat Tinggi (spora hitam mudah terbang menulari seisi kumbung)',
+        risk:
+            'Sangat Tinggi (spora hitam mudah terbang menulari seisi kumbung)',
         thresholdLabel: 'Batas Penyelamatan',
-        threshold:
-            'Tidak disarankan diobati. Jangan buka baglog di dalam kumbung agar spora tidak menyebar.',
+        threshold: 'Tidak disarankan diobati. Jangan buka baglog di dalam kumbung agar spora tidak menyebar.',
         toolsLabel: 'Alat & Bahan',
-        tools: 'Kantong plastik rapat, sarung tangan, alkohol 70% / disinfektan',
+        tools:
+            'Kantong plastik rapat, sarung tangan, alkohol 70% / disinfektan',
         recheck: 'Periksa 4–6 baglog di kiri, kanan, dan rak bawahnya hari ini',
         accentColor: AppColors.danger600,
         tintBg: AppColors.danger100,
@@ -776,11 +860,9 @@ class _FieldGuidance {
       decision: 'Karantina & obati segera',
       risk: 'Sedang–Tinggi (menular lewat percikan air & aliran udara lembap)',
       thresholdLabel: 'Batas Obati vs Buang',
-      threshold:
-          'Masih bisa diobati bila bercak < 30% permukaan luar. Jika > 50% atau menembus dalam, langsung afkir.',
+      threshold: 'Masih bisa diobati bila bercak < 30% permukaan luar. Jika > 50% atau menembus dalam, langsung afkir.',
       toolsLabel: 'Alat & Bahan',
-      tools:
-          'Sendok bersih, alkohol 70%, pasta kapur tohor (CaCO₃) / sirih, rak karantina',
+      tools: 'Sendok bersih, alkohol 70%, pasta kapur tohor (CaCO₃) / sirih, rak karantina',
       recheck: 'Cek ulang 48 jam setelah pengerikan & pengolesan kapur',
       accentColor: AppColors.warning500,
       tintBg: AppColors.warning100,
@@ -793,10 +875,7 @@ class _FieldDecisionSection extends StatelessWidget {
   final ScanResult result;
   final Uint8List? capturedBytes;
 
-  const _FieldDecisionSection({
-    required this.result,
-    this.capturedBytes,
-  });
+  const _FieldDecisionSection({required this.result, this.capturedBytes});
 
   bool get _hasCapturedPhoto =>
       (capturedBytes != null && capturedBytes!.isNotEmpty) ||
@@ -914,8 +993,9 @@ class _FieldDecisionSection extends StatelessWidget {
                                 ),
                                 decoration: BoxDecoration(
                                   color: guidance.accentColor,
-                                  borderRadius:
-                                      BorderRadius.circular(AppRadius.pill),
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.pill,
+                                  ),
                                 ),
                                 child: Text(
                                   '${guidance.badgeLabel} · $confPct',
@@ -969,7 +1049,8 @@ class _FieldDecisionSection extends StatelessWidget {
                               text: guidance.decision,
                               style: TextStyle(
                                 fontWeight: FontWeight.w700,
-                                color: guidance.accentColor == AppColors.warning500
+                                color:
+                                    guidance.accentColor == AppColors.warning500
                                     ? const Color(0xFF92400E)
                                     : guidance.accentColor,
                               ),

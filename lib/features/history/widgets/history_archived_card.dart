@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../../../core/theme/tokens.dart';
 import '../../../core/components/neu_surface.dart';
 import '../../../core/components/status_badge.dart';
@@ -10,11 +11,7 @@ class HistoryArchivedCard extends StatelessWidget {
   final HistoryItem item;
   final VoidCallback? onTap;
 
-  const HistoryArchivedCard({
-    super.key,
-    required this.item,
-    this.onTap,
-  });
+  const HistoryArchivedCard({super.key, required this.item, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -45,11 +42,7 @@ class HistoryArchivedCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(14),
                 boxShadow: AppShadows.raisedSm,
               ),
-              child: Icon(
-                iconData,
-                color: iconColor,
-                size: 22,
-              ),
+              child: Icon(iconData, color: iconColor, size: 22),
             ),
             const SizedBox(width: AppSpacing.s3),
             // Teks & Lokasi
@@ -72,15 +65,12 @@ class HistoryArchivedCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      StatusBadge(
-                        label: item.badge,
-                        tone: badgeTone,
-                      ),
+                      StatusBadge(label: item.badge, tone: badgeTone),
                     ],
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${item.rack} • Kolom ${item.col} • ${item.when}',
+                    '${item.rackLocation} • ${item.when}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.plusJakartaSans(

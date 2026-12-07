@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class ScanStepIn(BaseModel):
@@ -19,8 +19,13 @@ class ScanStepOut(BaseModel):
 
 
 class CreateScanRequest(BaseModel):
-    rak_id: str
-    column_no: int
+    # Lokasi baru: <KUMBUNG>-<RAK>-<BARIS>-<KOLOM>, seluruhnya angka.
+    kumbung_no: int | None = Field(None, ge=1)
+    rak_no: int | None = Field(None, ge=1)
+    row_no: int = Field(1, ge=1)
+    # Dipertahankan untuk kompatibilitas payload lama.
+    rak_id: str | None = None
+    column_no: int = Field(..., ge=1)
     batch_id: str | None = None
     disease_id: str | None = None
     diagnosis_name: str | None = None
@@ -41,6 +46,15 @@ class CreateScanRequest(BaseModel):
     status_note: str | None = None
     status_tag: str | None = None
     steps: list[ScanStepIn] | None = None
+
+    @model_validator(mode="after")
+    def _require_location(self) -> "CreateScanRequest":
+        has_numeric = self.kumbung_no is not None and self.rak_no is not None
+        if not has_numeric and not (self.rak_id or "").strip():
+            raise ValueError(
+                "Lokasi wajib diisi: kumbung_no + rak_no atau rak_id"
+            )
+        return self
 
 
 class BatchSyncScanRequest(BaseModel):
@@ -80,7 +94,12 @@ class ScanOut(BaseModel):
     user_id: str
     baglog_id: str | None = None
     rak_id: str
+    rak_code: str | None = None
+    rak_no: int | None = None
+    kumbung_no: int | None = None
+    row_no: int | None = None
     column_no: int
+    location_code: str | None = None
     batch_id: str | None = None
     disease_id: str | None = None
     diagnosis_name: str | None = None

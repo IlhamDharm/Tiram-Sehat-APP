@@ -42,7 +42,7 @@ void main() {
         home: Scaffold(
           body: ScanResultSheetContent(
             result: sample,
-            onSaveToHistory: (_, _) {},
+            onSaveToHistory: (_) {},
             onScanAgain: () {},
           ),
         ),
@@ -89,7 +89,7 @@ void main() {
                     ScanResultSheetContent(
                   result: sample,
                   scrollController: scrollController,
-                  onSaveToHistory: (_, _) {},
+                  onSaveToHistory: (_) {},
                   onScanAgain: () {},
                 ),
               ),

@@ -1,3 +1,5 @@
+import 'baglog_location.dart';
+
 /// Model domain hasil pemindaian baglog.
 ///
 /// Model ini sengaja tidak bergantung pada layer data/UI agar bisa dipakai
@@ -21,6 +23,7 @@ class ScanResult {
   final List<ScanStep> steps;
   final String rack;
   final int column;
+  final BaglogLocation? location;
   final String scannedAt;
   final String? imageUrl;
   final String? mlLabel;
@@ -38,6 +41,7 @@ class ScanResult {
     required this.steps,
     required this.rack,
     required this.column,
+    this.location,
     required this.scannedAt,
     this.imageUrl,
     this.mlLabel,
@@ -46,9 +50,18 @@ class ScanResult {
     this.description,
   });
 
+  /// Mengembalikan kode lokasi baglog (misal `1-2-3-4`) bila tersedia.
+  String get locationCode {
+    if (location != null && location!.isValid) return location!.code;
+    final parsed = BaglogLocation.tryParseValid(rack);
+    if (parsed != null) return parsed.code;
+    return '$rack • Kolom $column';
+  }
+
   ScanResult copyWith({
     String? rack,
     int? column,
+    BaglogLocation? location,
     String? imageUrl,
     String? mlLabel,
     String? modelVersion,
@@ -65,6 +78,7 @@ class ScanResult {
       steps: steps,
       rack: rack ?? this.rack,
       column: column ?? this.column,
+      location: location ?? this.location,
       scannedAt: scannedAt,
       imageUrl: imageUrl ?? this.imageUrl,
       mlLabel: mlLabel ?? this.mlLabel,

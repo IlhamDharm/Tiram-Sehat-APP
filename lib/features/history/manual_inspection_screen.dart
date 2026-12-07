@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../../core/components/action_button.dart';
 import '../../core/components/app_chip.dart';
 import '../../core/components/neu_surface.dart';
 import '../../core/network/api_providers.dart';
 import '../../core/services/scan_api_service.dart';
 import '../../core/theme/tokens.dart';
+import '../scan/domain/models/baglog_location.dart';
 import '../scan/domain/models/scan_result.dart';
 import 'domain/models/history_item.dart';
 import 'presentation/providers/history_provider.dart';
@@ -40,23 +42,19 @@ const List<_DiseasePreset> _diseasePresets = [
     steps: [
       ScanStep(
         title: 'Pindahkan ke Rak Karantina',
-        description:
-            'Segera pisahkan baglog dari rak utama kumbung untuk mencegah penularan spora via sirkulasi udara lembap.',
+        description: 'Segera pisahkan baglog dari rak utama kumbung untuk mencegah penularan spora via sirkulasi udara lembap.',
       ),
       ScanStep(
         title: 'Kerik Lembut Spora Hijau',
-        description:
-            'Gunakan sendok makan bersih yang telah disterilkan alkohol 70%. Kerik hingga batas miselium putih yang masih segar.',
+        description: 'Gunakan sendok makan bersih yang telah disterilkan alkohol 70%. Kerik hingga batas miselium putih yang masih segar.',
       ),
       ScanStep(
         title: 'Oles Larutan Kapur Tohor (CaCO3)',
-        description:
-            'Oleskan pasta kapur tohor pekat atau fungisida nabati rebusan daun sirih ke bekas kerokan untuk menaikkan pH lokal.',
+        description: 'Oleskan pasta kapur tohor pekat atau fungisida nabati rebusan daun sirih ke bekas kerokan untuk menaikkan pH lokal.',
       ),
       ScanStep(
         title: 'Observasi Pemulihan 48 Jam',
-        description:
-            'Jika miselium putih tumbuh menutupi bekas luka, baglog aman. Jika spora menghitam/meluas, segera buang dari kumbung.',
+        description: 'Jika miselium putih tumbuh menutupi bekas luka, baglog aman. Jika spora menghitam/meluas, segera buang dari kumbung.',
       ),
     ],
   ),
@@ -69,13 +67,11 @@ const List<_DiseasePreset> _diseasePresets = [
     steps: [
       ScanStep(
         title: 'Isolasi Segera dengan Plastik',
-        description:
-            'Tutup baglog rapat dengan kantong plastik sebelum dipindahkan agar spora hitam tidak berterbangan di dalam kumbung.',
+        description: 'Tutup baglog rapat dengan kantong plastik sebelum dipindahkan agar spora hitam tidak berterbangan di dalam kumbung.',
       ),
       ScanStep(
         title: 'Musnahkan Jauh dari Kumbung',
-        description:
-            'Segera bakar atau kubur jauh dari area kumbung; bersihkan rak bekas baglog dengan disinfektan atau alkohol 70%.',
+        description: 'Segera bakar atau kubur jauh dari area kumbung; bersihkan rak bekas baglog dengan disinfektan atau alkohol 70%.',
       ),
     ],
   ),
@@ -88,13 +84,11 @@ const List<_DiseasePreset> _diseasePresets = [
     steps: [
       ScanStep(
         title: 'Keringkan Permukaan Bercak',
-        description:
-            'Bersihkan permukaan bercak cokelat secara lembut memakai lap bersih kering sekali pakai.',
+        description: 'Bersihkan permukaan bercak cokelat secara lembut memakai lap bersih kering sekali pakai.',
       ),
       ScanStep(
         title: 'Semprot Larutan Kalsium Hipoklorit Encer',
-        description:
-            'Semprotkan larutan desinfektan encer dan tingkatkan sirkulasi udara kumbung.',
+        description: 'Semprotkan larutan desinfektan encer dan tingkatkan sirkulasi udara kumbung.',
       ),
     ],
   ),
@@ -107,13 +101,11 @@ const List<_DiseasePreset> _diseasePresets = [
     steps: [
       ScanStep(
         title: 'Pisahkan ke Area Karantina',
-        description:
-            'Jauhkan baglog dari rak produksi aktif agar hifa laba-laba tidak merambat ke baglog sebelah.',
+        description: 'Jauhkan baglog dari rak produksi aktif agar hifa laba-laba tidak merambat ke baglog sebelah.',
       ),
       ScanStep(
         title: 'Semprot Rebusan Sirih & Kapur Tohor',
-        description:
-            'Semprotkan fungisida nabati rebusan daun sirih dan taburi kapur tohor tipis di area terdampak.',
+        description: 'Semprotkan fungisida nabati rebusan daun sirih dan taburi kapur tohor tipis di area terdampak.',
       ),
     ],
   ),
@@ -126,13 +118,11 @@ const List<_DiseasePreset> _diseasePresets = [
     steps: [
       ScanStep(
         title: 'Sanitasi Area Berlendir',
-        description:
-            'Lap area berlendir dan lakukan sanitasi klorin encer untuk membendung bakteri anaerob.',
+        description: 'Lap area berlendir dan lakukan sanitasi klorin encer untuk membendung bakteri anaerob.',
       ),
       ScanStep(
         title: 'Perbaiki Sirkulasi & Kelembapan',
-        description:
-            'Kurangi penyemprotan kabut sementara dan pastikan ventilasi kumbung lancar.',
+        description: 'Kurangi penyemprotan kabut sementara dan pastikan ventilasi kumbung lancar.',
       ),
     ],
   ),
@@ -145,13 +135,11 @@ const List<_DiseasePreset> _diseasePresets = [
     steps: [
       ScanStep(
         title: 'Karantina & Kerik Area Kuning',
-        description:
-            'Pisahkan baglog dari rak utama, lalu kerik tipis bagian substrat yang menguning.',
+        description: 'Pisahkan baglog dari rak utama, lalu kerik tipis bagian substrat yang menguning.',
       ),
       ScanStep(
         title: 'Oles Kapur & Pantau 48 Jam',
-        description:
-            'Oleskan larutan kapur tohor dan amati perkembangan miselium putih.',
+        description: 'Oleskan larutan kapur tohor dan amati perkembangan miselium putih.',
       ),
     ],
   ),
@@ -164,13 +152,11 @@ const List<_DiseasePreset> _diseasePresets = [
     steps: [
       ScanStep(
         title: 'Tutup Mulut Baglog & Keluarkan',
-        description:
-            'Spora oranye menyebar sangat cepat melalui udara; bungkus baglog sebelum dikeluarkan dari kumbung.',
+        description: 'Spora oranye menyebar sangat cepat melalui udara; bungkus baglog sebelum dikeluarkan dari kumbung.',
       ),
       ScanStep(
         title: 'Bakar/Musnahkan & Sterilisasi Rak',
-        description:
-            'Musnahkan baglog di luar area budidaya dan semprot rak dengan alkohol 70% atau disinfektan.',
+        description: 'Musnahkan baglog di luar area budidaya dan semprot rak dengan alkohol 70% atau disinfektan.',
       ),
     ],
   ),
@@ -183,13 +169,11 @@ const List<_DiseasePreset> _diseasePresets = [
     steps: [
       ScanStep(
         title: 'Jaga Kelembapan Optimal',
-        description:
-            'Pertahankan kelembapan relatif 80-90% dengan penyemprotan kabut halus 2-3 kali sehari.',
+        description: 'Pertahankan kelembapan relatif 80-90% dengan penyemprotan kabut halus 2-3 kali sehari.',
       ),
       ScanStep(
         title: 'Pastikan Sirkulasi Udara Lancar',
-        description:
-            'Buka ventilasi kumbung secara berkala agar sirkulasi oksigen optimal untuk pembentukan pinhead.',
+        description: 'Buka ventilasi kumbung secara berkala agar sirkulasi oksigen optimal untuk pembentukan pinhead.',
       ),
     ],
   ),
@@ -206,7 +190,6 @@ class ManualInspectionScreen extends ConsumerStatefulWidget {
 
 class _ManualInspectionScreenState
     extends ConsumerState<ManualInspectionScreen> {
-  static const _quickRacks = ['A-01', 'B-04', 'C-01', 'D-02'];
   static const _quickLocations = [
     'Cincin & Leher Baglog',
     'Permukaan Baglog',
@@ -214,7 +197,10 @@ class _ManualInspectionScreenState
     'Seluruh Substrat',
   ];
 
-  final TextEditingController _rackController = TextEditingController();
+  final TextEditingController _kumbungController = TextEditingController();
+  final TextEditingController _rakController = TextEditingController();
+  final TextEditingController _barisController = TextEditingController();
+  final TextEditingController _kolomController = TextEditingController();
   final TextEditingController _customDiagnosisController =
       TextEditingController();
   final TextEditingController _customScientificController =
@@ -223,16 +209,18 @@ class _ManualInspectionScreenState
       TextEditingController(text: 'Cincin & Leher Baglog');
   final TextEditingController _noteController = TextEditingController();
 
-  int _column = 1;
   String _selectedPresetKey = 'green_mold';
   ScanSeverity _severity = ScanSeverity.treatable;
   DateTime _inspectionDate = DateTime.now();
-  bool _showRackError = false;
+  bool _showLocationError = false;
   bool _showDiagnosisError = false;
 
   @override
   void dispose() {
-    _rackController.dispose();
+    _kumbungController.dispose();
+    _rakController.dispose();
+    _barisController.dispose();
+    _kolomController.dispose();
     _customDiagnosisController.dispose();
     _customScientificController.dispose();
     _infectionLocationController.dispose();
@@ -271,19 +259,32 @@ class _ManualInspectionScreenState
     }
   }
 
-  String _formatRack(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.toLowerCase().startsWith('rak')) {
-      return trimmed;
+  int? _parsePart(TextEditingController controller) {
+    final value = int.tryParse(controller.text.trim());
+    if (value == null || value < 1) return null;
+    return value;
+  }
+
+  BaglogLocation? get _location {
+    final kumbung = _parsePart(_kumbungController);
+    final rak = _parsePart(_rakController);
+    final baris = _parsePart(_barisController);
+    final kolom = _parsePart(_kolomController);
+    if (kumbung == null || rak == null || baris == null || kolom == null) {
+      return null;
     }
-    return 'Rak Kumbung ${trimmed.toUpperCase()}';
+    return BaglogLocation(
+      kumbung: kumbung,
+      rak: rak,
+      baris: baris,
+      kolom: kolom,
+    );
   }
 
   String _formatWhen(DateTime date) {
     final now = DateTime.now();
-    final isToday = date.year == now.year &&
-        date.month == now.month &&
-        date.day == now.day;
+    final isToday =
+        date.year == now.year && date.month == now.month && date.day == now.day;
     final hour = now.hour.toString().padLeft(2, '0');
     final minute = now.minute.toString().padLeft(2, '0');
 
@@ -291,37 +292,47 @@ class _ManualInspectionScreenState
       return 'Hari ini, $hour:$minute WIB';
     }
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     return '${date.day} ${months[date.month - 1]} ${date.year}, $hour:$minute WIB';
   }
 
   Future<void> _submit() async {
-    final rackRaw = _rackController.text.trim();
+    final location = _location;
     final isCustom = _selectedPresetKey == 'custom';
     final diagnosisName = isCustom
         ? _customDiagnosisController.text.trim()
         : _activePreset!.diagnosisName;
 
     setState(() {
-      _showRackError = rackRaw.isEmpty;
+      _showLocationError = location == null;
       _showDiagnosisError = isCustom && diagnosisName.isEmpty;
     });
 
-    if (_showRackError || _showDiagnosisError) {
+    if (_showLocationError || _showDiagnosisError) {
       return;
     }
 
     final scientificName = isCustom
         ? _customScientificController.text.trim()
         : _activePreset!.scientificName;
-    final formattedRack = _formatRack(rackRaw);
+    final formattedRack = location!.code;
     final locationText = _severity == ScanSeverity.healthy
         ? 'Seluruh Baglog'
         : (_infectionLocationController.text.trim().isNotEmpty
-            ? _infectionLocationController.text.trim()
-            : 'Permukaan Baglog');
+              ? _infectionLocationController.text.trim()
+              : 'Permukaan Baglog');
     final noteText = _noteController.text.trim();
 
     final isHealthy = _severity == ScanSeverity.healthy;
@@ -329,32 +340,32 @@ class _ManualInspectionScreenState
     final severityStr = isHealthy
         ? 'healthy'
         : mustDiscard
-            ? 'must_discard'
-            : 'treatable';
+        ? 'must_discard'
+        : 'treatable';
 
     final String badge = isHealthy
         ? 'Sehat'
         : mustDiscard
-            ? 'Harus Dibuang'
-            : 'Bisa Diobati';
+        ? 'Harus Dibuang'
+        : 'Bisa Diobati';
     final String tone = isHealthy
         ? 'success'
         : mustDiscard
-            ? 'danger'
-            : 'warning';
+        ? 'danger'
+        : 'warning';
     final HistorySectionCategory category = isHealthy
         ? HistorySectionCategory.recovered
         : HistorySectionCategory.actionRequired;
     final String status = isHealthy
         ? 'Baglog dalam kondisi sehat produktif'
         : mustDiscard
-            ? 'Status: Menunggu Pemusnahan'
-            : 'Status: Menunggu Desinfeksi';
+        ? 'Status: Menunggu Pemusnahan'
+        : 'Status: Menunggu Desinfeksi';
     final String? actionLabel = isHealthy
         ? null
         : mustDiscard
-            ? 'Konfirmasi Buang Baglog'
-            : 'Konfirmasi Selesai Diobati';
+        ? 'Konfirmasi Buang Baglog'
+        : 'Konfirmasi Selesai Diobati';
 
     final displayName = scientificName.isNotEmpty
         ? '$diagnosisName ($scientificName)'
@@ -377,7 +388,7 @@ class _ManualInspectionScreenState
       tone: tone,
       when: _formatWhen(_inspectionDate),
       rack: formattedRack,
-      col: _column,
+      col: location.kolom,
       category: category,
       status: status,
       tag: 'Inspeksi Manual',
@@ -398,8 +409,11 @@ class _ManualInspectionScreenState
       try {
         item = await ScanApiService.instance.createManualScan(
           api: api,
-          rack: rackRaw,
-          column: _column,
+          rack: formattedRack,
+          column: location.kolom,
+          kumbungNo: location.kumbung,
+          rakNo: location.rak,
+          rowNo: location.baris,
           diagnosisName: diagnosisName,
           scientificName: scientificName.isNotEmpty ? scientificName : null,
           severity: severityStr,
@@ -420,14 +434,12 @@ class _ManualInspectionScreenState
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Inspeksi manual "$diagnosisName" pada $formattedRack • Kolom $_column berhasil disimpan',
+          'Inspeksi manual "$diagnosisName" pada kode lokasi $formattedRack berhasil disimpan',
           style: GoogleFonts.plusJakartaSans(fontSize: 13),
         ),
         backgroundColor: AppColors.primary800,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }
@@ -561,7 +573,7 @@ class _ManualInspectionScreenState
                       ),
                     ),
                     Text(
-                      'Pilih kode rak dan nomor kolom baglog',
+                      'Isi kumbung, rak, baris, dan kolom baglog',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         color: AppColors.textSecondary,
@@ -571,8 +583,10 @@ class _ManualInspectionScreenState
                 ),
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.warning100,
                   borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -589,52 +603,39 @@ class _ManualInspectionScreenState
             ],
           ),
           const SizedBox(height: AppSpacing.s4),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _buildLocationField('Kumbung', _kumbungController, '1'),
+              ),
+              const _LocationSeparator(),
+              Expanded(child: _buildLocationField('Rak', _rakController, '2')),
+              const _LocationSeparator(),
+              Expanded(
+                child: _buildLocationField('Baris', _barisController, '3'),
+              ),
+              const _LocationSeparator(),
+              Expanded(
+                child: _buildLocationField('Kolom', _kolomController, '4'),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.s3),
           Text(
-            'Kode Rak',
+            'Kode lokasi: ${_location?.code ?? '1-2-3-4'}',
             style: GoogleFonts.plusJakartaSans(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textSecondary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: _location != null
+                  ? AppColors.primary800
+                  : AppColors.textMuted,
             ),
           ),
-          const SizedBox(height: AppSpacing.s2),
-          NeuSurface(
-            variant: NeuVariant.inset,
-            radius: AppRadius.tile,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            child: TextField(
-              controller: _rackController,
-              onChanged: (_) {
-                if (_showRackError) {
-                  setState(() => _showRackError = false);
-                }
-              },
-              textCapitalization: TextCapitalization.characters,
-              inputFormatters: [
-                LengthLimitingTextInputFormatter(24),
-              ],
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
-              decoration: InputDecoration(
-                hintText: 'Contoh: B-04 atau Rak Kumbung A-01',
-                hintStyle: GoogleFonts.plusJakartaSans(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w400,
-                  color: AppColors.textMuted,
-                ),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              ),
-            ),
-          ),
-          if (_showRackError) ...[
+          if (_showLocationError) ...[
             const SizedBox(height: 6),
             Text(
-              'Kode rak wajib diisi.',
+              'Kumbung, rak, baris, dan kolom wajib diisi dengan angka (minimal 1).',
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
@@ -642,89 +643,64 @@ class _ManualInspectionScreenState
               ),
             ),
           ],
-          const SizedBox(height: AppSpacing.s3),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            child: Row(
-              children: _quickRacks.map((code) {
-                final selected =
-                    _rackController.text.trim().toUpperCase() == code;
-                return Padding(
-                  padding: const EdgeInsets.only(right: AppSpacing.s2),
-                  child: AppChip(
-                    label: 'Rak $code',
-                    selected: selected,
-                    onPress: () {
-                      setState(() {
-                        _rackController.text = code;
-                        _showRackError = false;
-                      });
-                    },
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.s4),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Nomor Kolom',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Posisi kolom baglog pada rak',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11.5,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              _ColumnStepButton(
-                icon: Icons.remove_rounded,
-                onTap: () {
-                  if (_column > 1) {
-                    setState(() => _column--);
-                  }
-                },
-              ),
-              SizedBox(
-                width: 48,
-                child: Center(
-                  child: Text(
-                    '$_column',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ),
-              ),
-              _ColumnStepButton(
-                icon: Icons.add_rounded,
-                onTap: () {
-                  if (_column < 999) {
-                    setState(() => _column++);
-                  }
-                },
-              ),
-            ],
-          ),
         ],
       ),
+    );
+  }
+
+  Widget _buildLocationField(
+    String label,
+    TextEditingController controller,
+    String hint,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.s2),
+        NeuSurface(
+          variant: NeuVariant.inset,
+          radius: AppRadius.tile,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: TextField(
+            controller: controller,
+            onChanged: (_) {
+              setState(() {
+                if (_showLocationError) _showLocationError = false;
+              });
+            },
+            textAlign: TextAlign.center,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(3),
+            ],
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+            decoration: InputDecoration(
+              hintText: hint,
+              hintStyle: GoogleFonts.plusJakartaSans(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textMuted,
+              ),
+              border: InputBorder.none,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(vertical: 10),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -776,8 +752,8 @@ class _ManualInspectionScreenState
                   dotColor: preset.severity == ScanSeverity.healthy
                       ? AppColors.primary600
                       : preset.severity == ScanSeverity.mustDiscard
-                          ? AppColors.danger600
-                          : AppColors.warning500,
+                      ? AppColors.danger600
+                      : AppColors.warning500,
                   onPress: () => _selectPreset(preset.key),
                 ),
               AppChip(
@@ -1042,11 +1018,27 @@ class _ManualInspectionScreenState
 
   Widget _buildDateSection() {
     const days = [
-      'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'
+      'Senin',
+      'Selasa',
+      'Rabu',
+      'Kamis',
+      'Jumat',
+      'Sabtu',
+      'Minggu',
     ];
     const months = [
-      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember',
     ];
     final dateLabel =
         '${days[_inspectionDate.weekday - 1]}, ${_inspectionDate.day} ${months[_inspectionDate.month - 1]} ${_inspectionDate.year}';
@@ -1145,8 +1137,7 @@ class _ManualInspectionScreenState
                 color: AppColors.textPrimary,
               ),
               decoration: InputDecoration(
-                hintText:
-                    'Contoh: Bercak hijau berdiameter ±2 cm di leher baglog, sudah dipisah ke rak karantina...',
+                hintText: 'Contoh: Bercak hijau berdiameter ±2 cm di leher baglog, sudah dipisah ke rak karantina...',
                 hintStyle: GoogleFonts.plusJakartaSans(
                   fontSize: 13,
                   color: AppColors.textMuted,
@@ -1176,34 +1167,25 @@ class _SectionIcon extends StatelessWidget {
         color: AppColors.primary100,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Icon(
-        icon,
-        size: 20,
-        color: AppColors.primary800,
-      ),
+      child: Icon(icon, size: 20, color: AppColors.primary800),
     );
   }
 }
 
-class _ColumnStepButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-
-  const _ColumnStepButton({required this.icon, required this.onTap});
+class _LocationSeparator extends StatelessWidget {
+  const _LocationSeparator();
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 42,
-        height: 42,
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: AppShadows.raisedSm,
+    return Padding(
+      padding: const EdgeInsets.only(top: 30, left: 4, right: 4),
+      child: Text(
+        '-',
+        style: GoogleFonts.plusJakartaSans(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: AppColors.textSecondary,
         ),
-        child: Icon(icon, color: AppColors.primary800, size: 20),
       ),
     );
   }
@@ -1239,11 +1221,7 @@ class _SeverityOption extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              size: 20,
-              color: selected ? Colors.white : activeColor,
-            ),
+            Icon(icon, size: 20, color: selected ? Colors.white : activeColor),
             const SizedBox(height: 6),
             Text(
               label,

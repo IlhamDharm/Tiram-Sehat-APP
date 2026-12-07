@@ -54,7 +54,7 @@ void main() {
 
     // Verify Batch Card & Action Button
     expect(find.text('Batch Panen K-04 Margomulyo'), findsOneWidget);
-    expect(find.text('Unduh Rekap Laporan (CSV / PDF)'), findsOneWidget);
+    expect(find.text('Unduh Rekap Laporan Resmi (PDF)'), findsOneWidget);
 
     // Switch to Bulan Ini tab
     await tester.tap(find.text('Bulan Ini'));

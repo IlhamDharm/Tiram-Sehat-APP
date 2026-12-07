@@ -1,8 +1,11 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
+
 import '../../features/history/domain/models/history_item.dart';
+import '../../features/scan/domain/models/baglog_location.dart';
 import '../../features/scan/domain/models/scan_result.dart';
 import '../network/api_client.dart';
 import '../network/api_providers.dart';
@@ -17,7 +20,8 @@ class ScanApiService {
 
   static MediaType _detectImageMediaType(Uint8List bytes, String filename) {
     final lower = filename.toLowerCase();
-    final isPng = bytes.length >= 4 &&
+    final isPng =
+        bytes.length >= 4 &&
         bytes[0] == 0x89 &&
         bytes[1] == 0x50 &&
         bytes[2] == 0x4E &&
@@ -88,8 +92,8 @@ class ScanApiService {
     final severity = severityStr == 'healthy'
         ? ScanSeverity.healthy
         : severityStr == 'must_discard'
-            ? ScanSeverity.mustDiscard
-            : ScanSeverity.treatable;
+        ? ScanSeverity.mustDiscard
+        : ScanSeverity.treatable;
 
     final rawProbs = data['probabilities'];
     final Map<String, double> probabilities = {};
@@ -131,8 +135,11 @@ class ScanApiService {
     required Uint8List bytes,
     ApiClient? api,
     String filename = 'scan.jpg',
-    String rack = 'B-04',
+    String rack = '1-1-1-1',
     int column = 1,
+    int? kumbungNo,
+    int? rakNo,
+    int? rowNo,
     String? diagnosisName,
     String? scientificName,
     double? confidenceScore,
@@ -184,10 +191,13 @@ class ScanApiService {
     final double? normalizedConfidence = confidenceScore == null
         ? null
         : (confidenceScore > 1.0 ? confidenceScore / 100.0 : confidenceScore)
-            .clamp(0.0, 1.0);
+              .clamp(0.0, 1.0);
 
     final body = <String, dynamic>{
       'rak_id': rack,
+      if (kumbungNo != null) 'kumbung_no': kumbungNo,
+      if (rakNo != null) 'rak_no': rakNo,
+      'row_no': rowNo ?? 1,
       'column_no': column,
       'diagnosis_name': diagnosisName,
       'scientific_name': scientificName,
@@ -224,6 +234,9 @@ class ScanApiService {
     required ApiClient api,
     required String rack,
     required int column,
+    int? kumbungNo,
+    int? rakNo,
+    int? rowNo,
     required String diagnosisName,
     String? scientificName,
     required String severity,
@@ -238,6 +251,9 @@ class ScanApiService {
 
     final body = <String, dynamic>{
       'rak_id': rack,
+      if (kumbungNo != null) 'kumbung_no': kumbungNo,
+      if (rakNo != null) 'rak_no': rakNo,
+      'row_no': rowNo ?? 1,
       'column_no': column,
       'diagnosis_name': diagnosisName,
       if (scientificName != null && scientificName.isNotEmpty)
@@ -293,11 +309,7 @@ class ScanApiService {
     try {
       final res = await api.patch(
         '/api/v1/scans/$id',
-        body: {
-          'status': status,
-          'status_note': ?note,
-          'status_tag': ?tag,
-        },
+        body: {'status': status, 'status_note': ?note, 'status_tag': ?tag},
       );
       return res.error == null;
     } catch (e) {
@@ -318,7 +330,10 @@ class ScanApiService {
     }
   }
 
-  List<ScanStep> _parseSteps(dynamic rawSteps, {bool withDefaultFallback = true}) {
+  List<ScanStep> _parseSteps(
+    dynamic rawSteps, {
+    bool withDefaultFallback = true,
+  }) {
     List<ScanStep> parsedSteps = [];
 
     if (rawSteps is List) {
@@ -361,8 +376,7 @@ class ScanApiService {
         ),
         ScanStep(
           title: 'Observasi 48 Jam',
-          description:
-              'Pantau pertumbuhan miselium; buang bila bercak meluas.',
+          description: 'Pantau pertumbuhan miselium; buang bila bercak meluas.',
         ),
       ];
     }
@@ -370,7 +384,10 @@ class ScanApiService {
     return parsedSteps;
   }
 
-  double _normalizeConfidencePercent(dynamic rawConfidence, {double fallback = 94.2}) {
+  double _normalizeConfidencePercent(
+    dynamic rawConfidence, {
+    double fallback = 94.2,
+  }) {
     if (rawConfidence is num) {
       final value = rawConfidence.toDouble();
       return value <= 1.0 ? value * 100.0 : value;
@@ -384,9 +401,10 @@ class ScanApiService {
 
   String _formatRackLabel(String? rawRack) {
     final trimmed = rawRack?.trim() ?? '';
-    if (trimmed.isEmpty) return 'Rak Kumbung B-04';
+    if (trimmed.isEmpty) return '1-1-1-1';
+    if (BaglogLocation.tryParseValid(trimmed) != null) return trimmed;
     if (trimmed.toLowerCase().startsWith('rak')) return trimmed;
-    return 'Rak Kumbung $trimmed';
+    return 'Rak Kumbung ${trimmed.toUpperCase()}';
   }
 
   /// Mengonversi payload response Neon DB (`/api/v1/scans`) menjadi [ScanResult].
@@ -399,13 +417,21 @@ class ScanApiService {
     final severity = severityStr == 'healthy'
         ? ScanSeverity.healthy
         : severityStr == 'must_discard'
-            ? ScanSeverity.mustDiscard
-            : ScanSeverity.treatable;
+        ? ScanSeverity.mustDiscard
+        : ScanSeverity.treatable;
 
-    final rackValue = json['rak_code']?.toString() ?? json['rack']?.toString();
+    final locationValue =
+        json['location_code']?.toString() ??
+        json['rak_code']?.toString() ??
+        json['rack']?.toString();
+    final location = locationValue == null
+        ? null
+        : BaglogLocation.tryParseValid(locationValue);
 
     return ScanResult(
-      id: json['id']?.toString() ?? 'scan-${DateTime.now().millisecondsSinceEpoch}',
+      id:
+          json['id']?.toString() ??
+          'scan-${DateTime.now().millisecondsSinceEpoch}',
       diagnosisName: json['diagnosis_name']?.toString() ?? 'Green Mold',
       scientificName: json['scientific_name']?.toString() ?? 'Trichoderma sp.',
       confidence: confPercent / 100.0,
@@ -413,11 +439,13 @@ class ScanApiService {
           json['infection_location']?.toString() ?? 'Cincin & Leher Baglog',
       severity: severity,
       steps: parsedSteps,
-      rack: _formatRackLabel(rackValue),
+      rack: _formatRackLabel(locationValue),
       column: json['column_no'] is int
           ? json['column_no'] as int
           : int.tryParse(json['column_no']?.toString() ?? '1') ?? 1,
-      scannedAt: json['scanned_at']?.toString() ??
+      location: location,
+      scannedAt:
+          json['scanned_at']?.toString() ??
           json['created_at']?.toString() ??
           'Baru Saja',
       imageUrl: json['image_url']?.toString(),
@@ -428,7 +456,8 @@ class ScanApiService {
   HistoryItem mapJsonToHistoryItem(Map<String, dynamic> json) {
     final severityStr = (json['severity']?.toString() ?? '').toLowerCase();
     final statusCode = (json['status']?.toString() ?? '').toLowerCase();
-    final scanMethod = (json['scan_method']?.toString() ?? 'camera').toLowerCase();
+    final scanMethod = (json['scan_method']?.toString() ?? 'camera')
+        .toLowerCase();
     final isManual = scanMethod == 'manual';
 
     String badge;
@@ -499,8 +528,18 @@ class ScanApiService {
         final dt = DateTime.parse(rawDate).toLocal();
         parsedCreatedAt = dt;
         const months = [
-          'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-          'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+          'Jan',
+          'Feb',
+          'Mar',
+          'Apr',
+          'Mei',
+          'Jun',
+          'Jul',
+          'Agu',
+          'Sep',
+          'Okt',
+          'Nov',
+          'Des',
         ];
         final hour = dt.hour.toString().padLeft(2, '0');
         final min = dt.minute.toString().padLeft(2, '0');
@@ -516,25 +555,28 @@ class ScanApiService {
 
     final diagnosisName =
         json['diagnosis_name']?.toString().trim().isNotEmpty == true
-            ? json['diagnosis_name'].toString().trim()
-            : 'Pemeriksaan Visual';
+        ? json['diagnosis_name'].toString().trim()
+        : 'Pemeriksaan Visual';
     final scientificName = json['scientific_name']?.toString().trim();
     final hasScientific = scientificName != null && scientificName.isNotEmpty;
 
     final rawConf = json['confidence'] ?? json['confidence_score'];
-    final double? confPercent =
-        rawConf != null ? _normalizeConfidencePercent(rawConf) : null;
+    final double? confPercent = rawConf != null
+        ? _normalizeConfidencePercent(rawConf)
+        : null;
 
     final infectionLocation = json['infection_location']?.toString().trim();
     final parsedSteps = _parseSteps(json['steps'], withDefaultFallback: false);
 
-    final rawNote =
-        (json['status_note'] ?? json['notes'])?.toString().trim();
+    final rawNote = (json['status_note'] ?? json['notes'])?.toString().trim();
     final rawTag = json['status_tag']?.toString().trim();
     final rawId = json['id'];
     final itemId = rawId is int ? 'neon-$rawId' : rawId.toString();
 
-    final rackValue = json['rak_code']?.toString() ?? json['rack']?.toString();
+    final rackValue =
+        json['location_code']?.toString() ??
+        json['rak_code']?.toString() ??
+        json['rack']?.toString();
 
     return HistoryItem(
       id: itemId,
@@ -552,21 +594,22 @@ class ScanApiService {
       note: (rawNote != null && rawNote.isNotEmpty)
           ? rawNote
           : (isManual
-              ? 'Dicatat melalui inspeksi manual kumbung.'
-              : confPercent != null
-                  ? 'Hasil deteksi tersimpan dengan tingkat akurasi ${confPercent.toStringAsFixed(1)}%.'
-                  : null),
+                ? 'Dicatat melalui inspeksi manual kumbung.'
+                : confPercent != null
+                ? 'Hasil deteksi tersimpan dengan tingkat akurasi ${confPercent.toStringAsFixed(1)}%.'
+                : null),
       actionLabel: actionLabel,
       isInitiallyExpanded: false,
-      imageUrl: json['image_url']?.toString() ??
+      imageUrl:
+          json['image_url']?.toString() ??
           json['image_thumbnail_url']?.toString(),
       diagnosisName: diagnosisName,
       scientificName: hasScientific ? scientificName : null,
       confidenceScore: confPercent,
       infectionLocation:
           (infectionLocation != null && infectionLocation.isNotEmpty)
-              ? infectionLocation
-              : null,
+          ? infectionLocation
+          : null,
       steps: parsedSteps,
       createdAt: parsedCreatedAt,
       isManual: isManual,

@@ -8,11 +8,14 @@ from app.modules.baglogs.schemas import CreateBaglogRequest, UpdateBaglogStatusR
 
 
 async def create_baglog(payload: CreateBaglogRequest) -> dict:
-    code = payload.code or f"BG-{payload.rak_id[:4]}-{payload.column_no:02d}"
+    code = payload.code or (
+        f"BG-{payload.rak_id[:4]}-{payload.row_no:02d}-{payload.column_no:02d}"
+    )
     data = {
         "code": code,
         "batch_id": payload.batch_id,
         "rak_id": payload.rak_id,
+        "row_no": payload.row_no,
         "column_no": payload.column_no,
         "status": payload.status,
     }

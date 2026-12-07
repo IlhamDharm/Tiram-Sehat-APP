@@ -8,6 +8,7 @@ class CreateBaglogRequest(BaseModel):
     code: str | None = None
     batch_id: str | None = None
     rak_id: str
+    row_no: int = Field(1, ge=1)
     column_no: int = Field(..., ge=1)
     status: str = "sehat"
 
@@ -21,6 +22,7 @@ class BaglogOut(BaseModel):
     code: str | None = None
     batch_id: str | None = None
     rak_id: str
+    row_no: int
     column_no: int
     status: str
     planted_at: str | None = None

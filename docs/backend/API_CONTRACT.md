@@ -81,7 +81,7 @@ Content-Type: application/json
       "name": "Achmad Nabil",
       "farmer_id": "P-01",
       "role": "farmer",
-      "kumbungs": [ { "id": "…", "code": "A", "name": "Kumbung Blok A", "is_primary": true } ]
+      "kumbungs": [ { "id": "…", "code": "1", "name": "Kumbung 1", "is_primary": true } ]
     }
   },
   "meta": { "request_id": "req_…" }
@@ -163,7 +163,7 @@ PATCH /kumbungs/{id}           # officer/admin
 
 ```jsonc
 // POST body
-{ "code": "A", "name": "Kumbung Blok A", "address": "Margomulyo", "manager_id": "01J…" }
+{ "code": "1", "name": "Kumbung 1", "address": "Margomulyo", "manager_id": "01J…" }
 ```
 
 ### 4.2 Rak
@@ -176,7 +176,7 @@ PATCH /raks/{id}
 
 ```jsonc
 // POST body
-{ "code": "B-04", "block": "B", "column_count": 8, "capacity": 200 }
+{ "code": "2", "rak": "2", "column_count": 8, "capacity": 200 }
 ```
 
 ### 4.3 Varietas
@@ -248,8 +248,8 @@ PATCH /baglogs/{id}/status
 // POST /baglogs (bulk)
 {
   "items": [
-    { "batch_id": "…", "rak_id": "…", "column_no": 1, "code": "B-04-01", "status": "sehat" },
-    { "batch_id": "…", "rak_id": "…", "column_no": 2, "code": "B-04-02", "status": "sehat" }
+    { "batch_id": "…", "rak_id": "…", "row_no": 1, "column_no": 1, "code": "1-2-1-1", "status": "sehat" },
+    { "batch_id": "…", "rak_id": "…", "row_no": 1, "column_no": 2, "code": "1-2-1-2", "status": "sehat" }
   ]
 }
 ```
@@ -322,7 +322,9 @@ Idempotency-Key: 7c9e6679-7425-40de-944b-e07fc1f90ae7
 
 ```jsonc
 {
-  "rak_id": "01J…",
+  "kumbung_no": 1,
+  "rak_no": 2,
+  "row_no": 1,
   "column_no": 3,
   "batch_id": "01J…",
   "disease_id": "01J…",

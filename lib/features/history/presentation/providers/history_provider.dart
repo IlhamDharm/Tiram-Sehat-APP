@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_providers.dart';
 import '../../../../core/services/scan_api_service.dart';
@@ -17,22 +18,23 @@ final historyRepositoryProvider = Provider<HistoryRepository>((ref) {
   return HistoryRepository(ref.watch(historyLocalDataSourceProvider));
 });
 
-final historySyncStatusProvider =
-    StateProvider<HistorySyncStatus>((ref) => HistorySyncStatus.idle);
+final historySyncStatusProvider = StateProvider<HistorySyncStatus>(
+  (ref) => HistorySyncStatus.idle,
+);
 
 final historyControllerProvider =
     StateNotifierProvider<HistoryController, List<HistoryItem>>((ref) {
-  return HistoryController(
-    ref.watch(historyRepositoryProvider),
-    api: ref.watch(apiClientProvider),
-  );
-});
+      return HistoryController(
+        ref.watch(historyRepositoryProvider),
+        api: ref.watch(apiClientProvider),
+      );
+    });
 
 /// Menyimpan daftar riwayat di satu tempat agar hasil scan dari fitur Scan
 /// dan inspeksi manual langsung muncul di tab Riwayat.
 class HistoryController extends StateNotifier<List<HistoryItem>> {
   HistoryController(this._repository, {this.api})
-      : super(_repository.getHistory());
+    : super(_repository.getHistory());
 
   final HistoryRepository _repository;
   final ApiClient? api;
@@ -40,9 +42,7 @@ class HistoryController extends StateNotifier<List<HistoryItem>> {
   void refresh() => state = _repository.getHistory();
 
   bool _isLocalOnlyId(String id) =>
-      id.startsWith('h-') ||
-      id.startsWith('scan-') ||
-      id.startsWith('manual-');
+      id.startsWith('h-') || id.startsWith('scan-') || id.startsWith('manual-');
 
   /// Menarik riwayat terbaru dari backend (`/api/v1/scans`) lalu menggabungkannya
   /// dengan data lokal.
@@ -76,30 +76,35 @@ class HistoryController extends StateNotifier<List<HistoryItem>> {
       badge: isHealthy
           ? 'Sehat'
           : mustDiscard
-              ? 'Harus Dibuang'
-              : 'Bisa Diobati',
-      tone: isHealthy ? 'success' : mustDiscard ? 'danger' : 'warning',
+          ? 'Harus Dibuang'
+          : 'Bisa Diobati',
+      tone: isHealthy
+          ? 'success'
+          : mustDiscard
+          ? 'danger'
+          : 'warning',
       when: result.scannedAt,
-      rack: result.rack,
-      col: result.column,
+      rack: result.location?.code ?? result.rack,
+      col: result.location?.kolom ?? result.column,
       category: isHealthy
           ? HistorySectionCategory.recovered
           : HistorySectionCategory.actionRequired,
       status: isHealthy
           ? 'Baglog dalam kondisi sehat produktif'
           : mustDiscard
-              ? 'Status: Menunggu Pemusnahan'
-              : 'Status: Menunggu Desinfeksi',
+          ? 'Status: Menunggu Pemusnahan'
+          : 'Status: Menunggu Desinfeksi',
       tag: 'Scan Kamera',
       actionLabel: isHealthy
           ? null
           : mustDiscard
-              ? 'Konfirmasi Buang Baglog'
-              : 'Konfirmasi Selesai Diobati',
+          ? 'Konfirmasi Buang Baglog'
+          : 'Konfirmasi Selesai Diobati',
       imageUrl: result.imageUrl,
       diagnosisName: result.diagnosisName,
-      scientificName:
-          result.scientificName.isNotEmpty ? result.scientificName : null,
+      scientificName: result.scientificName.isNotEmpty
+          ? result.scientificName
+          : null,
       confidenceScore: result.confidence <= 1.0
           ? result.confidence * 100.0
           : result.confidence,
@@ -122,7 +127,8 @@ class HistoryController extends StateNotifier<List<HistoryItem>> {
   /// arsip; temuan yang bisa diobati berpindah ke bagian pulih.
   void markHandled(HistoryItem item) {
     final shouldArchive = item.badge == 'Harus Dibuang';
-    final isAlreadyRecovered = item.category == HistorySectionCategory.recovered;
+    final isAlreadyRecovered =
+        item.category == HistorySectionCategory.recovered;
 
     final String nextBadge;
     final String nextTone;

@@ -10,9 +10,9 @@ async def create_baglog(conn: AsyncConnection, data: dict) -> dict | None:
     cur = await conn.execute(
         """
         INSERT INTO baglogs (
-            code, batch_id, rak_id, column_no, status, created_at, updated_at
+            code, batch_id, rak_id, row_no, column_no, status, created_at, updated_at
         ) VALUES (
-            %(code)s, %(batch_id)s, %(rak_id)s, %(column_no)s, %(status)s, %(now)s, %(now)s
+            %(code)s, %(batch_id)s, %(rak_id)s, %(row_no)s, %(column_no)s, %(status)s, %(now)s, %(now)s
         )
         RETURNING *
         """,
@@ -25,21 +25,42 @@ async def get_baglog_by_id(baglog_id: str) -> dict | None:
     return await fetch_one("SELECT * FROM baglogs WHERE id = %(id)s", {"id": baglog_id})
 
 
-async def get_baglog_by_location(rak_id: str, column_no: int, batch_id: str | None = None) -> dict | None:
+async def get_baglog_by_location(
+    rak_id: str,
+    row_no: int,
+    column_no: int,
+    batch_id: str | None = None,
+) -> dict | None:
     if batch_id:
         return await fetch_one(
-            "SELECT * FROM baglogs WHERE rak_id = %(rak_id)s AND column_no = %(column_no)s AND batch_id = %(batch_id)s",
-            {"rak_id": rak_id, "column_no": column_no, "batch_id": batch_id},
+            """
+            SELECT * FROM baglogs
+            WHERE rak_id = %(rak_id)s
+              AND row_no = %(row_no)s
+              AND column_no = %(column_no)s
+              AND batch_id = %(batch_id)s
+            """,
+            {
+                "rak_id": rak_id,
+                "row_no": row_no,
+                "column_no": column_no,
+                "batch_id": batch_id,
+            },
         )
     return await fetch_one(
-        "SELECT * FROM baglogs WHERE rak_id = %(rak_id)s AND column_no = %(column_no)s",
-        {"rak_id": rak_id, "column_no": column_no},
+        """
+        SELECT * FROM baglogs
+        WHERE rak_id = %(rak_id)s
+          AND row_no = %(row_no)s
+          AND column_no = %(column_no)s
+        """,
+        {"rak_id": rak_id, "row_no": row_no, "column_no": column_no},
     )
 
 
 async def list_baglogs_by_rak(rak_id: str) -> list[dict]:
     return await fetch_all(
-        "SELECT * FROM baglogs WHERE rak_id = %(rak_id)s ORDER BY column_no ASC",
+        "SELECT * FROM baglogs WHERE rak_id = %(rak_id)s ORDER BY row_no ASC, column_no ASC",
         {"rak_id": rak_id},
     )
 

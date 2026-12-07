@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
 
 CREATE TABLE IF NOT EXISTS kumbungs (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    code          TEXT NOT NULL UNIQUE,          -- Blok A / B / C
+    code          TEXT NOT NULL UNIQUE,          -- Nomor kumbung, mis. 1 / 2 / 3
     name          TEXT NOT NULL,
     address       TEXT,
     manager_id    UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -75,8 +75,8 @@ CREATE TABLE IF NOT EXISTS user_kumbung_assignments (
 CREATE TABLE IF NOT EXISTS raks (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     kumbung_id    UUID NOT NULL REFERENCES kumbungs(id) ON DELETE CASCADE,
-    code          TEXT NOT NULL,                 -- mis. B-04
-    block         TEXT,                          -- A / B / C / D
+    code          TEXT NOT NULL,                 -- Kode internal rak, mis. 2
+    rak           TEXT,                          -- Nomor rak di dalam kumbung, mis. 2
     column_count  INTEGER NOT NULL DEFAULT 8,
     capacity      INTEGER,
     is_active     BOOLEAN NOT NULL DEFAULT TRUE,
@@ -146,14 +146,15 @@ CREATE TABLE IF NOT EXISTS baglogs (
     code          TEXT UNIQUE,                   -- mis. B-04-03
     batch_id      UUID REFERENCES baglog_batches(id) ON DELETE SET NULL,
     rak_id        UUID NOT NULL REFERENCES raks(id) ON DELETE CASCADE,
-    column_no     INTEGER NOT NULL,
+    row_no        INTEGER NOT NULL DEFAULT 1,     -- Nomor baris di dalam rak
+    column_no     INTEGER NOT NULL,               -- Nomor kolom di dalam baris
     status        TEXT NOT NULL DEFAULT 'sehat'
                   CHECK (status IN ('sehat', 'bisa_diobati', 'sedang_diobati', 'afkir', 'dibuang', 'panen')),
     planted_at    TIMESTAMPTZ,
     harvested_at  TIMESTAMPTZ,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (rak_id, column_no, batch_id)
+    UNIQUE (rak_id, row_no, column_no, batch_id)
 );
 
 CREATE TABLE IF NOT EXISTS harvest_entries (
@@ -176,7 +177,8 @@ CREATE TABLE IF NOT EXISTS scans (
     user_id            UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     baglog_id          UUID REFERENCES baglogs(id) ON DELETE SET NULL,
     rak_id             UUID NOT NULL REFERENCES raks(id) ON DELETE CASCADE,
-    column_no          INTEGER NOT NULL,
+    row_no             INTEGER NOT NULL DEFAULT 1,   -- Nomor baris di dalam rak
+    column_no          INTEGER NOT NULL,             -- Nomor kolom di dalam baris
     batch_id           UUID REFERENCES baglog_batches(id) ON DELETE SET NULL,
     disease_id         UUID REFERENCES diseases(id) ON DELETE SET NULL,
     diagnosis_name     TEXT,                     -- snapshot
@@ -298,9 +300,11 @@ CREATE INDEX IF NOT EXISTS idx_batches_kumbung        ON baglog_batches(kumbung_
 CREATE INDEX IF NOT EXISTS idx_batches_status         ON baglog_batches(status);
 CREATE INDEX IF NOT EXISTS idx_baglogs_batch           ON baglogs(batch_id);
 CREATE INDEX IF NOT EXISTS idx_baglogs_rak             ON baglogs(rak_id);
+CREATE INDEX IF NOT EXISTS idx_baglogs_location        ON baglogs(rak_id, row_no, column_no);
 CREATE INDEX IF NOT EXISTS idx_baglogs_status          ON baglogs(status);
 CREATE INDEX IF NOT EXISTS idx_scans_user              ON scans(user_id);
 CREATE INDEX IF NOT EXISTS idx_scans_rak               ON scans(rak_id);
+CREATE INDEX IF NOT EXISTS idx_scans_location          ON scans(rak_id, row_no, column_no);
 CREATE INDEX IF NOT EXISTS idx_scans_status            ON scans(status);
 CREATE INDEX IF NOT EXISTS idx_scans_scanned_at        ON scans(scanned_at);
 CREATE INDEX IF NOT EXISTS idx_scans_batch             ON scans(batch_id);

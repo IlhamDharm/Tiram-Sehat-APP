@@ -13,7 +13,7 @@ async def create_scan(conn: AsyncConnection, data: dict) -> dict | None:
     cur = await conn.execute(
         """
         INSERT INTO scans (
-            user_id, rak_id, column_no, batch_id,
+            user_id, rak_id, row_no, column_no, batch_id,
             disease_id, diagnosis_name, scientific_name,
             confidence, infection_location, severity,
             scan_method, image_public_id, image_url,
@@ -22,7 +22,7 @@ async def create_scan(conn: AsyncConnection, data: dict) -> dict | None:
             scanned_at, inference_status,
             ml_label, model_version
         ) VALUES (
-            %(user_id)s, %(rak_id)s, %(column_no)s, %(batch_id)s,
+            %(user_id)s, %(rak_id)s, %(row_no)s, %(column_no)s, %(batch_id)s,
             %(disease_id)s, %(diagnosis_name)s, %(scientific_name)s,
             %(confidence)s, %(infection_location)s, %(severity)s,
             %(scan_method)s, %(image_public_id)s, %(image_url)s,
@@ -89,13 +89,27 @@ async def mark_failed(scan_id: str, error_message: str) -> None:
         )
 
 
+_SCAN_WITH_LOCATION_SELECT = """
+    SELECT s.*,
+           r.code AS rak_code,
+           r.rak AS rak_no,
+           k.code AS kumbung_no,
+           concat_ws('-', k.code, r.rak, s.row_no, s.column_no) AS location_code
+    FROM scans s
+    LEFT JOIN raks r ON r.id = s.rak_id
+    LEFT JOIN kumbungs k ON k.id = r.kumbung_id
+"""
+
+
 async def get_scan_by_id(scan_id: str, user_id: str | None = None) -> dict | None:
     if user_id:
         return await fetch_one(
-            "SELECT * FROM scans WHERE id = %(id)s AND user_id = %(user_id)s",
+            f"{_SCAN_WITH_LOCATION_SELECT} WHERE s.id = %(id)s AND s.user_id = %(user_id)s",
             {"id": scan_id, "user_id": user_id},
         )
-    return await fetch_one("SELECT * FROM scans WHERE id = %(id)s", {"id": scan_id})
+    return await fetch_one(
+        f"{_SCAN_WITH_LOCATION_SELECT} WHERE s.id = %(id)s", {"id": scan_id}
+    )
 
 
 async def list_scans(
@@ -125,9 +139,7 @@ async def list_scans(
 
     where = " AND ".join(conditions)
     query = f"""
-        SELECT s.*, r.code as rak_code
-        FROM scans s
-        LEFT JOIN raks r ON r.id = s.rak_id
+        {_SCAN_WITH_LOCATION_SELECT}
         WHERE {where}
         ORDER BY s.scanned_at DESC
         LIMIT %(limit)s

@@ -1,6 +1,9 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+
 import '../../../../core/network/api_client.dart';
+import '../../domain/models/baglog_location.dart';
 import '../../domain/models/scan_result.dart';
 
 class OfflineScanRecord {
@@ -27,16 +30,16 @@ class OfflineScanRecord {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'rak_code': rakCode,
-        'column_no': columnNo,
-        'diagnosis_name': diagnosisName,
-        'scientific_name': scientificName,
-        'confidence': confidence,
-        'severity': severity,
-        'scanned_at': scannedAt.toIso8601String(),
-        'is_synced': isSynced,
-      };
+    'id': id,
+    'rak_code': rakCode,
+    'column_no': columnNo,
+    'diagnosis_name': diagnosisName,
+    'scientific_name': scientificName,
+    'confidence': confidence,
+    'severity': severity,
+    'scanned_at': scannedAt.toIso8601String(),
+    'is_synced': isSynced,
+  };
 
   factory OfflineScanRecord.fromJson(Map<String, dynamic> json) =>
       OfflineScanRecord(
@@ -72,13 +75,12 @@ class OfflineSyncManager extends ChangeNotifier {
       ScanSeverity.treatable => 'treatable',
     };
 
-    // Bersihkan nama rak (misal 'Rak Kumbung B-04' -> 'B-04')
-    final cleanRak = result.rack.replaceAll('Rak Kumbung ', '').trim();
+    final locationCode = result.location?.code ?? result.rack;
 
     final record = OfflineScanRecord(
       id: result.id,
-      rakCode: cleanRak.isNotEmpty ? cleanRak : 'B-04',
-      columnNo: result.column,
+      rakCode: locationCode.isNotEmpty ? locationCode : '1-1-1-1',
+      columnNo: result.location?.kolom ?? result.column,
       diagnosisName: result.diagnosisName,
       scientificName: result.scientificName,
       confidence: result.confidence,
@@ -104,10 +106,14 @@ class OfflineSyncManager extends ChangeNotifier {
 
     try {
       for (final item in pending) {
+        final location = BaglogLocation.tryParseValid(item.rakCode);
         final payload = {
           'client_id': item.id,
           'rak_id': item.rakCode,
-          'column_no': item.columnNo,
+          if (location != null) 'kumbung_no': location.kumbung,
+          if (location != null) 'rak_no': location.rak,
+          'row_no': location?.baris ?? 1,
+          'column_no': location?.kolom ?? item.columnNo,
           'diagnosis_name': item.diagnosisName,
           'scientific_name': item.scientificName,
           'confidence': item.confidence,
@@ -134,4 +140,3 @@ class OfflineSyncManager extends ChangeNotifier {
     return syncedCount;
   }
 }
-

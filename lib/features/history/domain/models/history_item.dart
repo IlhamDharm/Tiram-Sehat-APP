@@ -1,3 +1,4 @@
+import '../../../scan/domain/models/baglog_location.dart';
 import '../../../scan/domain/models/scan_result.dart';
 
 /// Kategori tampilan pada layar Riwayat Deteksi.
@@ -51,7 +52,11 @@ class HistoryItem {
     this.isManual = false,
   });
 
-  String get rackLocation => '$rack • Kolom $col';
+  String get rackLocation {
+    final parsed = BaglogLocation.tryParseValid(rack);
+    if (parsed != null) return parsed.code;
+    return '$rack • Kolom $col';
+  }
 
   HistoryItem copyWith({
     String? id,
@@ -92,8 +97,7 @@ class HistoryItem {
       status: clearStatus ? null : (status ?? this.status),
       tag: clearTag ? null : (tag ?? this.tag),
       note: clearNote ? null : (note ?? this.note),
-      actionLabel:
-          clearActionLabel ? null : (actionLabel ?? this.actionLabel),
+      actionLabel: clearActionLabel ? null : (actionLabel ?? this.actionLabel),
       isInitiallyExpanded: isInitiallyExpanded ?? this.isInitiallyExpanded,
       imageUrl: imageUrl ?? this.imageUrl,
       diagnosisName: diagnosisName ?? this.diagnosisName,

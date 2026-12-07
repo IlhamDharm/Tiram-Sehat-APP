@@ -105,6 +105,7 @@ erDiagram
         text code
         text batch_id FK
         text rak_id FK
+        int row_no
         int column_no
         text status
     }
@@ -136,6 +137,7 @@ erDiagram
         text user_id FK
         text baglog_id FK
         text rak_id FK
+        int row_no
         int column_no
         text batch_id FK
         text disease_id FK
@@ -263,7 +265,7 @@ erDiagram
 | Kolom | Tipe | Null | Default | Keterangan |
 |---|---|---|---|---|
 | `id` | TEXT | PK | — | UUID. |
-| `code` | TEXT | UNIQUE | — | Kode blok (A/B/C). |
+| `code` | TEXT | UNIQUE | — | Nomor kumbung (angka, mis. `1`/`2`). |
 | `name` | TEXT | NOT NULL | — | Nama kumbung. |
 | `address` | TEXT | | NULL | Alamat. |
 | `manager_id` | TEXT | FK → `users(id)` | NULL | Penanggung jawab. |
@@ -288,8 +290,8 @@ Unique: (`user_id`, `kumbung_id`).
 |---|---|---|---|---|
 | `id` | TEXT | PK | — | UUID. |
 | `kumbung_id` | TEXT | FK → `kumbungs(id)` | NOT NULL | CASCADE. |
-| `code` | TEXT | NOT NULL | — | Mis. `B-04`. |
-| `block` | TEXT | | NULL | A/B/C/D. |
+| `code` | TEXT | NOT NULL | — | Kode internal rak (angka, mis. `2`). |
+| `rak` | TEXT | | NULL | Nomor rak di dalam kumbung (angka, mis. `2`). |
 | `column_count` | INTEGER | NOT NULL | `8` | Jumlah kolom per rak. |
 | `capacity` | INTEGER | | NULL | Kapasitas baglog. |
 | `is_active` | INTEGER | NOT NULL | `1` | 0/1. |
@@ -329,16 +331,17 @@ Unique: (`kumbung_id`, `code`).
 | Kolom | Tipe | Null | Default | Keterangan |
 |---|---|---|---|---|
 | `id` | TEXT | PK | — | UUID. |
-| `code` | TEXT | UNIQUE | NULL | Nomor baglog (mis. `B-04-03`). |
+| `code` | TEXT | UNIQUE | NULL | Kode lokasi (mis. `1-2-1-3`). |
 | `batch_id` | TEXT | FK → `baglog_batches(id)` | NULL | SET NULL. |
 | `rak_id` | TEXT | FK → `raks(id)` | NOT NULL | CASCADE. |
-| `column_no` | INTEGER | NOT NULL | — | Nomor kolom pada rak. |
+| `row_no` | INTEGER | NOT NULL | `1` | Nomor baris di dalam rak. |
+| `column_no` | INTEGER | NOT NULL | — | Nomor kolom di dalam baris. |
 | `status` | TEXT | NOT NULL | `'sehat'` | `sehat` / `bisa_diobati` / `sedang_diobati` / `afkir` / `dibuang` / `panen`. |
 | `planted_at` | TEXT | | NULL | Tanggal tanam. |
 | `harvested_at` | TEXT | | NULL | Tanggal panen. |
 | `created_at` / `updated_at` | TEXT | NOT NULL | — | ISO-8601. |
 
-Unique: (`rak_id`, `column_no`, `batch_id`) — satu slot rak hanya satu baglog aktif per batch.
+Unique: (`rak_id`, `row_no`, `column_no`, `batch_id`) — satu slot rak hanya satu baglog aktif per batch.
 
 ### 4.8 `diseases`
 
@@ -390,7 +393,8 @@ Unique: (`disease_id`, `step_order`).
 | `user_id` | TEXT | FK → `users(id)` | NOT NULL | CASCADE. |
 | `baglog_id` | TEXT | FK → `baglogs(id)` | NULL | SET NULL (jika baglog terdaftar). |
 | `rak_id` | TEXT | FK → `raks(id)` | NOT NULL | CASCADE. |
-| `column_no` | INTEGER | NOT NULL | — | Kolom lokasi scan. |
+| `row_no` | INTEGER | NOT NULL | `1` | Baris lokasi scan di dalam rak. |
+| `column_no` | INTEGER | NOT NULL | — | Kolom lokasi scan di dalam baris. |
 | `batch_id` | TEXT | FK → `baglog_batches(id)` | NULL | SET NULL. |
 | `disease_id` | TEXT | FK → `diseases(id)` | NULL | SET NULL (NULL = sehat/tidak terdeteksi). |
 | `diagnosis_name` | TEXT | | NULL | Snapshot nama diagnosis. |

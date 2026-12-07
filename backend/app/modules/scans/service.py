@@ -194,7 +194,7 @@ async def _get_or_create_kumbung_id(conn, user_id: str | None) -> str:
     cur = await conn.execute(
         """
         INSERT INTO kumbungs (code, name, is_active)
-        VALUES ('A', 'Kumbung Blok A', TRUE)
+        VALUES ('1', 'Kumbung 1', TRUE)
         ON CONFLICT (code) DO UPDATE SET is_active = TRUE
         RETURNING id
         """
@@ -202,6 +202,68 @@ async def _get_or_create_kumbung_id(conn, user_id: str | None) -> str:
     row = await cur.fetchone()
     assert row is not None
     return str(row["id"])
+
+
+async def _get_or_create_kumbung_by_code(conn, code: str) -> str:
+    """Resolve a numeric kumbung code, creating the row when missing."""
+    normalized = str(code).strip() or "1"
+    cur = await conn.execute(
+        "SELECT id FROM kumbungs WHERE UPPER(code) = UPPER(%(code)s) LIMIT 1",
+        {"code": normalized},
+    )
+    row = await cur.fetchone()
+    if row:
+        return str(row["id"])
+
+    cur = await conn.execute(
+        """
+        INSERT INTO kumbungs (code, name, is_active)
+        VALUES (%(code)s, %(name)s, TRUE)
+        ON CONFLICT (code) DO UPDATE SET is_active = TRUE
+        RETURNING id
+        """,
+        {"code": normalized, "name": f"Kumbung {normalized}"},
+    )
+    row = await cur.fetchone()
+    assert row is not None
+    return str(row["id"])
+
+
+async def _resolve_numeric_location(
+    conn, kumbung_no: int, rak_no: int
+) -> tuple[str, str, str, int]:
+    """Resolve <KUMBUNG>-<RAK> numeric parts to a rak row."""
+    kumbung_code = str(kumbung_no)
+    rak_code = str(rak_no)
+    kumbung_id = await _get_or_create_kumbung_by_code(conn, kumbung_code)
+
+    cur = await conn.execute(
+        """
+        SELECT id, code, rak FROM raks
+        WHERE kumbung_id = %(kid)s::uuid
+          AND (UPPER(code) = UPPER(%(code)s) OR rak = %(code)s)
+        ORDER BY code ASC
+        LIMIT 1
+        """,
+        {"kid": kumbung_id, "code": rak_code},
+    )
+    row = await cur.fetchone()
+    if row:
+        return str(row["id"]), str(row["code"]), kumbung_code, int(rak_no)
+
+    cur = await conn.execute(
+        """
+        INSERT INTO raks (kumbung_id, code, rak, column_count, is_active)
+        VALUES (%(kid)s::uuid, %(code)s, %(rak)s, 8, TRUE)
+        ON CONFLICT (kumbung_id, code) DO UPDATE
+          SET rak = EXCLUDED.rak, is_active = TRUE
+        RETURNING id, code, rak
+        """,
+        {"kid": kumbung_id, "code": rak_code, "rak": rak_code},
+    )
+    row = await cur.fetchone()
+    assert row is not None
+    return str(row["id"]), str(row["code"]), kumbung_code, int(rak_no)
 
 
 async def _resolve_rak(conn, raw_id: str, user_id: str | None = None) -> tuple[str, str]:
@@ -220,12 +282,12 @@ async def _resolve_rak(conn, raw_id: str, user_id: str | None = None) -> tuple[s
 
     code = _clean_rak_code(raw_id)
 
-    # Lookup exact code (e.g. 'B-04' or 'A'), or block letter (e.g. 'B')
+    # Lookup exact code (e.g. '2'), or rak number
     cur = await conn.execute(
         """
         SELECT id, code FROM raks
         WHERE UPPER(code) = UPPER(%(code)s)
-           OR (LENGTH(%(code)s) = 1 AND UPPER(block) = UPPER(%(code)s))
+           OR rak = %(code)s
         ORDER BY code ASC
         LIMIT 1
         """,
@@ -237,15 +299,14 @@ async def _resolve_rak(conn, raw_id: str, user_id: str | None = None) -> tuple[s
 
     # Auto-create missing rak under user's / active kumbung so FK never fails
     kumbung_id = await _get_or_create_kumbung_id(conn, user_id)
-    block = code[0] if code and code[0].isalpha() else "A"
     cur = await conn.execute(
         """
-        INSERT INTO raks (kumbung_id, code, block, column_count, is_active)
-        VALUES (%(kid)s::uuid, %(code)s, %(block)s, 8, TRUE)
+        INSERT INTO raks (kumbung_id, code, rak, column_count, is_active)
+        VALUES (%(kid)s::uuid, %(code)s, %(rak)s, 8, TRUE)
         ON CONFLICT (kumbung_id, code) DO UPDATE SET is_active = TRUE
         RETURNING id, code
         """,
-        {"kid": kumbung_id, "code": code, "block": block},
+        {"kid": kumbung_id, "code": code, "rak": code},
     )
     row = await cur.fetchone()
     assert row is not None
@@ -308,6 +369,7 @@ async def create_scan(payload: CreateScanRequest, user_id: str, background_tasks
     insert_data = {
         "user_id": user_id,
         "rak_id": payload.rak_id,
+        "row_no": payload.row_no,
         "column_no": payload.column_no,
         "batch_id": payload.batch_id,
         "disease_id": disease_id,
@@ -330,13 +392,48 @@ async def create_scan(payload: CreateScanRequest, user_id: str, background_tasks
         "model_version": payload.model_version,
     }
 
-    resolved_rak_code = payload.rak_id
+    resolved_rak_code = payload.rak_id or ""
+    resolved_kumbung_code: str | None = None
+    resolved_rak_no: int | None = None
 
     async def _insert(conn):
-        nonlocal resolved_rak_code
-        resolved_rak_id, resolved_rak_code = await _resolve_rak(
-            conn, payload.rak_id, user_id=user_id
-        )
+        nonlocal resolved_rak_code, resolved_kumbung_code, resolved_rak_no
+
+        if payload.kumbung_no is not None and payload.rak_no is not None:
+            (
+                resolved_rak_id,
+                resolved_rak_code,
+                resolved_kumbung_code,
+                resolved_rak_no,
+            ) = await _resolve_numeric_location(
+                conn, payload.kumbung_no, payload.rak_no
+            )
+        else:
+            resolved_rak_id, resolved_rak_code = await _resolve_rak(
+                conn, payload.rak_id or "", user_id=user_id
+            )
+            cur = await conn.execute(
+                """
+                SELECT k.code AS kumbung_code, r.rak AS rak_no
+                FROM raks r
+                JOIN kumbungs k ON k.id = r.kumbung_id
+                WHERE r.id = %(id)s::uuid
+                LIMIT 1
+                """,
+                {"id": resolved_rak_id},
+            )
+            location_row = await cur.fetchone()
+            if location_row:
+                resolved_kumbung_code = (
+                    str(location_row["kumbung_code"])
+                    if location_row["kumbung_code"] is not None
+                    else None
+                )
+                try:
+                    resolved_rak_no = int(location_row["rak_no"])
+                except (TypeError, ValueError):
+                    resolved_rak_no = None
+
         insert_data["rak_id"] = resolved_rak_id
         created = await scans_repo.create_scan(conn, insert_data)
         if created:
@@ -356,6 +453,15 @@ async def create_scan(payload: CreateScanRequest, user_id: str, background_tasks
         raise AppException(500, "DATABASE_ERROR", "Gagal menyimpan data scan")
 
     scan["rak_code"] = resolved_rak_code
+    scan["rak_no"] = resolved_rak_no
+    scan["kumbung_no"] = resolved_kumbung_code
+    scan["row_no"] = payload.row_no
+    scan["column_no"] = payload.column_no
+    if resolved_kumbung_code is not None and resolved_rak_no is not None:
+        scan["location_code"] = (
+            f"{resolved_kumbung_code}-{resolved_rak_no}-"
+            f"{payload.row_no}-{payload.column_no}"
+        )
     scan["steps"] = await scan_steps_repo.get_steps_for_scan(str(scan["id"]))
 
     # Jika belum ada diagnosa on-device dan ada image, fallback jalankan server-side ML

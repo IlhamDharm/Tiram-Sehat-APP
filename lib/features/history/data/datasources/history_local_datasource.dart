@@ -30,18 +30,22 @@ class HistoryLocalDataSource {
       badge: isHealthy
           ? 'Sehat'
           : mustDiscard
-              ? 'Harus Dibuang'
-              : 'Bisa Diobati',
-      tone: isHealthy ? 'success' : mustDiscard ? 'danger' : 'warning',
+          ? 'Harus Dibuang'
+          : 'Bisa Diobati',
+      tone: isHealthy
+          ? 'success'
+          : mustDiscard
+          ? 'danger'
+          : 'warning',
       when: _formatDateTime(record.scannedAt),
-      rack: record.rakCode.startsWith('Rak')
-          ? record.rakCode
-          : 'Rak Kumbung ${record.rakCode}',
+      rack: record.rakCode,
       col: record.columnNo,
       category: isHealthy
           ? HistorySectionCategory.recovered
           : HistorySectionCategory.actionRequired,
-      status: record.isSynced ? 'Tersinkron ke server' : 'Menunggu sinkronisasi',
+      status: record.isSynced
+          ? 'Tersinkron ke server'
+          : 'Menunggu sinkronisasi',
     );
   }
 
