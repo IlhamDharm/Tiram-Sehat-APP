@@ -9,6 +9,10 @@ import '../../core/components/neu_surface.dart';
 import '../../core/network/api_providers.dart';
 import '../../core/services/scan_api_service.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/tour/tour_content.dart';
+import '../../core/tour/tour_controller.dart';
+import '../../core/tour/tour_id.dart';
+import '../../core/tour/tour_step.dart';
 import '../scan/domain/models/baglog_location.dart';
 import '../scan/domain/models/scan_result.dart';
 import 'domain/models/history_item.dart';
@@ -214,8 +218,29 @@ class _ManualInspectionScreenState
   bool _showLocationError = false;
   bool _showDiagnosisError = false;
 
+  late final FeatureTourController _tourController;
+  final GlobalKey _locationKey = GlobalKey();
+  final GlobalKey _diagnosisKey = GlobalKey();
+  final GlobalKey _saveButtonKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _tourController = ref.read(featureTourControllerProvider);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _tourController.maybeStartTour(
+          context: context,
+          tourId: TourId.manualInspection,
+          steps: _buildTourSteps(),
+        );
+      }
+    });
+  }
+
   @override
   void dispose() {
+    _tourController.dismissActiveTour();
     _rakController.dispose();
     _barisController.dispose();
     _kolomController.dispose();
@@ -224,6 +249,14 @@ class _ManualInspectionScreenState
     _infectionLocationController.dispose();
     _noteController.dispose();
     super.dispose();
+  }
+
+  List<TourStep> _buildTourSteps() {
+    return TourContent.buildManualInspectionSteps(
+      locationKey: _locationKey,
+      diagnosisKey: _diagnosisKey,
+      saveButtonKey: _saveButtonKey,
+    );
   }
 
   _DiseasePreset? get _activePreset {
@@ -475,9 +508,15 @@ class _ManualInspectionScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildLocationSection(),
+                    KeyedSubtree(
+                      key: _locationKey,
+                      child: _buildLocationSection(),
+                    ),
                     const SizedBox(height: AppSpacing.sectionGap),
-                    _buildDiagnosisSection(),
+                    KeyedSubtree(
+                      key: _diagnosisKey,
+                      child: _buildDiagnosisSection(),
+                    ),
                     const SizedBox(height: AppSpacing.sectionGap),
                     _buildSeveritySection(),
                     if (_severity != ScanSeverity.healthy) ...[
@@ -489,12 +528,15 @@ class _ManualInspectionScreenState
                     const SizedBox(height: AppSpacing.sectionGap),
                     _buildNotesSection(),
                     const SizedBox(height: AppSpacing.s6),
-                    ActionButton(
-                      label: 'Simpan Inspeksi Manual',
-                      icon: Icons.save_rounded,
-                      variant: ActionVariant.primary,
-                      fullWidth: true,
-                      onPress: _submit,
+                    KeyedSubtree(
+                      key: _saveButtonKey,
+                      child: ActionButton(
+                        label: 'Simpan Inspeksi Manual',
+                        icon: Icons.save_rounded,
+                        variant: ActionVariant.primary,
+                        fullWidth: true,
+                        onPress: _submit,
+                      ),
                     ),
                   ],
                 ),
@@ -553,6 +595,31 @@ class _ManualInspectionScreenState
                   ),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.s2),
+          Tooltip(
+            message: 'Panduan Halaman',
+            child: GestureDetector(
+              onTap: () => _tourController.replayTour(
+                context: context,
+                tourId: TourId.manualInspection,
+                steps: _buildTourSteps(),
+              ),
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: AppShadows.raisedSm,
+                ),
+                child: const Icon(
+                  Icons.help_outline_rounded,
+                  color: AppColors.primary800,
+                  size: 22,
+                ),
+              ),
             ),
           ),
         ],

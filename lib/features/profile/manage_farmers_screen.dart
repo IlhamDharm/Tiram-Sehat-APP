@@ -6,6 +6,10 @@ import '../../core/auth/auth_session.dart';
 import '../../core/components/neu_surface.dart';
 import '../../core/network/api_providers.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/tour/tour_content.dart';
+import '../../core/tour/tour_controller.dart';
+import '../../core/tour/tour_id.dart';
+import '../../core/tour/tour_step.dart';
 
 class ManagedFarmerItem {
   final String id;
@@ -63,10 +67,44 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
   String? _error;
   List<ManagedFarmerItem> _farmers = const [];
 
+  late final FeatureTourController _tourController;
+  final GlobalKey _firstCardKey = GlobalKey();
+  final GlobalKey _firstCardActionsKey = GlobalKey();
+  final GlobalKey _addFarmerFabKey = GlobalKey();
+  bool _tourScheduled = false;
+
   @override
   void initState() {
     super.initState();
+    _tourController = ref.read(featureTourControllerProvider);
     _loadFarmers();
+  }
+
+  @override
+  void dispose() {
+    _tourController.dismissActiveTour();
+    super.dispose();
+  }
+
+  List<TourStep> _buildTourSteps() {
+    return TourContent.buildManageFarmersSteps(
+      firstCardKey: _firstCardKey,
+      cardActionsKey: _firstCardActionsKey,
+      addFabKey: _addFarmerFabKey,
+    );
+  }
+
+  void _scheduleTourIfReady() {
+    if (_tourScheduled || _loading || _error != null) return;
+    _tourScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _tourController.maybeStartTour(
+        context: context,
+        tourId: TourId.manageFarmers,
+        steps: _buildTourSteps(),
+      );
+    });
   }
 
   Future<void> _loadFarmers() async {
@@ -100,6 +138,7 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
         _farmers = list;
         _loading = false;
       });
+      _scheduleTourIfReady();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -545,8 +584,23 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
             color: AppColors.textPrimary,
           ),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Panduan Halaman',
+            onPressed: () => _tourController.replayTour(
+              context: context,
+              tourId: TourId.manageFarmers,
+              steps: _buildTourSteps(),
+            ),
+            icon: const Icon(
+              Icons.help_outline_rounded,
+              color: AppColors.primary800,
+            ),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        key: _addFarmerFabKey,
         backgroundColor: AppColors.primary800,
         foregroundColor: Colors.white,
         onPressed: _openAddFarmerDialog,
@@ -605,6 +659,7 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
                           return Opacity(
                             opacity: isActive ? 1.0 : 0.72,
                             child: NeuSurface(
+                              key: i == 0 ? _firstCardKey : null,
                               variant: isActive
                                   ? NeuVariant.raised
                                   : NeuVariant.inset,
@@ -752,6 +807,7 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
                                   ),
                                   const SizedBox(height: 12),
                                   Row(
+                                    key: i == 0 ? _firstCardActionsKey : null,
                                     children: [
                                       Expanded(
                                         child: OutlinedButton.icon(

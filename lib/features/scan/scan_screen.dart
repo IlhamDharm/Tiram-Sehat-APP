@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
@@ -8,6 +8,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/theme/tokens.dart';
+import '../../core/tour/tour_content.dart';
+import '../../core/tour/tour_controller.dart';
+import '../../core/tour/tour_id.dart';
 import '../../core/components/app_bottom_sheet.dart';
 import '../../core/format/format_helper.dart';
 import '../../core/network/api_providers.dart';
@@ -26,11 +29,13 @@ enum ScanPhase { viewfinder, analyzing, result }
 class ScanScreen extends ConsumerStatefulWidget {
   final VoidCallback onBack;
   final VoidCallback onSavedToHistory;
+  final Future<List<CameraDescription>> Function()? availableCamerasLoader;
 
   const ScanScreen({
     super.key,
     required this.onBack,
     required this.onSavedToHistory,
+    this.availableCamerasLoader,
   });
 
   @override
@@ -52,10 +57,25 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   bool _isSavingHistory = false;
 
   ScanPhase _phase = ScanPhase.viewfinder;
+  late final FeatureTourController _tourController;
+
+  final GlobalKey _distancePillKey = GlobalKey();
+  final GlobalKey _flashButtonKey = GlobalKey();
+  final GlobalKey _macroButtonKey = GlobalKey();
+  final GlobalKey _shutterGalleryKey = GlobalKey();
+
+  final GlobalKey _diagnosisHeaderKey = GlobalKey();
+  final GlobalKey _mitigationCardKey = GlobalKey();
+  final GlobalKey _locationFormKey = GlobalKey();
+  final GlobalKey _saveResultButtonKey = GlobalKey();
+
+  bool _viewfinderTourScheduled = false;
+  bool _resultTourScheduled = false;
 
   @override
   void initState() {
     super.initState();
+    _tourController = ref.read(featureTourControllerProvider);
     WidgetsBinding.instance.addObserver(this);
     _initializeCamera();
     unawaited(_warmUpOnDeviceModel());
@@ -71,9 +91,53 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
 
   @override
   void dispose() {
+    _tourController.dismissActiveTour();
     WidgetsBinding.instance.removeObserver(this);
     _controller?.dispose();
     super.dispose();
+  }
+
+  void _scheduleViewfinderTourIfReady() {
+    if (_viewfinderTourScheduled || _isInitializing) return;
+    if (_phase != ScanPhase.viewfinder) return;
+    _viewfinderTourScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _phase != ScanPhase.viewfinder || _isInitializing) return;
+      _tourController.maybeStartTour(
+        context: context,
+        tourId: TourId.scanViewfinder,
+        steps: TourContent.buildScanViewfinderSteps(
+          distancePillKey: _distancePillKey,
+          flashButtonKey: _flashButtonKey,
+          macroButtonKey: _macroButtonKey,
+          shutterGalleryKey: _shutterGalleryKey,
+        ),
+        delay: const Duration(milliseconds: 400),
+      );
+    });
+  }
+
+  void _scheduleResultTourIfReady(ScanResult activeResult) {
+    if (_resultTourScheduled) return;
+    if (_phase != ScanPhase.result) return;
+    if (!activeResult.isBaglog || activeResult.severity == ScanSeverity.unknown) {
+      return;
+    }
+    _resultTourScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _phase != ScanPhase.result) return;
+      _tourController.maybeStartTour(
+        context: context,
+        tourId: TourId.scanResult,
+        steps: TourContent.buildScanResultSteps(
+          diagnosisHeaderKey: _diagnosisHeaderKey,
+          mitigationKey: _mitigationCardKey,
+          locationFormKey: _locationFormKey,
+          saveButtonKey: _saveResultButtonKey,
+        ),
+        delay: const Duration(milliseconds: 450),
+      );
+    });
   }
 
   @override
@@ -102,7 +166,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
 
     try {
       if (_cameras.isEmpty) {
-        _cameras = await availableCameras();
+        _cameras = await (widget.availableCamerasLoader ?? availableCameras)();
       }
 
       if (_cameras.isEmpty) {
@@ -273,6 +337,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   }
 
   Future<void> _analyzeBytes(Uint8List? bytes) async {
+    _tourController.dismissActiveTour();
     if (bytes == null || bytes.isEmpty) {
       setState(() {
         _scanResult = null;
@@ -349,11 +414,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   }
 
   void _reset() {
+    _tourController.dismissActiveTour();
     setState(() {
       _capturedBytes = null;
       _scanResult = null;
       _scanError = null;
       _isSavingHistory = false;
+      _resultTourScheduled = false;
       _phase = ScanPhase.viewfinder;
     });
   }
@@ -500,6 +567,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
 
     switch (_phase) {
       case ScanPhase.viewfinder:
+        _scheduleViewfinderTourIfReady();
         return ScanViewfinderScreen(
           onBack: widget.onBack,
           onShutter: _capture,
@@ -510,6 +578,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
           onToggleMacro: _toggleMacro,
           cameraPreview: cameraPreviewWidget,
           showReticle: isCameraReady,
+          distancePillKey: _distancePillKey,
+          flashButtonKey: _flashButtonKey,
+          macroButtonKey: _macroButtonKey,
+          shutterGalleryKey: _shutterGalleryKey,
         );
       case ScanPhase.analyzing:
         return _AnalyzingOverlay(cameraPreview: cameraPreviewWidget);
@@ -532,6 +604,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
           );
         }
         final activeKumbung = ref.watch(activeKumbungProvider);
+        _scheduleResultTourIfReady(activeResult);
         return _ResultView(
           result: activeResult,
           capturedBytes: _capturedBytes,
@@ -544,6 +617,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
           onScanAgain: _reset,
           onSaveToHistory: (location) =>
               _handleSaveToHistory(activeResult, location),
+          diagnosisHeaderKey: _diagnosisHeaderKey,
+          mitigationCardKey: _mitigationCardKey,
+          locationFormKey: _locationFormKey,
+          saveResultButtonKey: _saveResultButtonKey,
         );
     }
   }
@@ -803,6 +880,10 @@ class _ResultView extends StatelessWidget {
   final VoidCallback onClose;
   final VoidCallback onScanAgain;
   final void Function(BaglogLocation location) onSaveToHistory;
+  final GlobalKey? diagnosisHeaderKey;
+  final GlobalKey? mitigationCardKey;
+  final GlobalKey? locationFormKey;
+  final GlobalKey? saveResultButtonKey;
 
   const _ResultView({
     required this.result,
@@ -815,6 +896,10 @@ class _ResultView extends StatelessWidget {
     required this.onClose,
     required this.onScanAgain,
     required this.onSaveToHistory,
+    this.diagnosisHeaderKey,
+    this.mitigationCardKey,
+    this.locationFormKey,
+    this.saveResultButtonKey,
   });
 
   @override
@@ -846,6 +931,10 @@ class _ResultView extends StatelessWidget {
             activeKumbungName: activeKumbungName,
             onSaveToHistory: onSaveToHistory,
             onScanAgain: onScanAgain,
+            diagnosisHeaderKey: diagnosisHeaderKey,
+            mitigationCardKey: mitigationCardKey,
+            locationFormKey: locationFormKey,
+            saveButtonKey: saveResultButtonKey,
           ),
         ),
       ],

@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/tour/tour_content.dart';
+import '../../core/tour/tour_controller.dart';
+import '../../core/tour/tour_id.dart';
+import '../../core/components/bottom_nav.dart';
 import '../../core/components/neu_surface.dart';
 import '../../core/components/app_chip.dart';
 import '../../core/components/status_badge.dart';
@@ -37,20 +41,44 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   DateTime? _selectedDate;
   bool _isArchivedOpen = true;
 
+  late final FeatureTourController _tourController;
+  final GlobalKey _searchBarKey = GlobalKey();
+  final GlobalKey _filterChipsKey = GlobalKey();
+  final GlobalKey _syncButtonKey = GlobalKey();
+  final GlobalKey _manualInspectionCardKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
+    _tourController = ref.read(featureTourControllerProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _syncRemoteHistory();
+        _scheduleHistoryTour();
       }
     });
   }
 
   @override
   void dispose() {
+    _tourController.dismissActiveTour();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _scheduleHistoryTour() {
+    if (!mounted) return;
+    if (ref.read(activeTabProvider) != BottomNavTab.history) return;
+    _tourController.maybeStartTour(
+      context: context,
+      tourId: TourId.historyOverview,
+      steps: TourContent.buildHistorySteps(
+        searchKey: _searchBarKey,
+        filterChipsKey: _filterChipsKey,
+        syncButtonKey: _syncButtonKey,
+        manualCardKey: _manualInspectionCardKey,
+      ),
+    );
   }
 
   Future<void> _syncRemoteHistory({bool showFeedback = false}) async {
@@ -150,6 +178,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<BottomNavTab>(activeTabProvider, (prev, next) {
+      if (next == BottomNavTab.history && prev != BottomNavTab.history) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _scheduleHistoryTour();
+        });
+      }
+    });
+
     ref.listen<String?>(authTokenProvider, (prev, next) {
       if (next != null && next.isNotEmpty && next != prev) {
         _syncRemoteHistory();
@@ -232,7 +268,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             const SizedBox(height: AppSpacing.s4),
 
             // 2. Bar Pencarian Inset
-            _buildSearchBar(),
+            KeyedSubtree(
+              key: _searchBarKey,
+              child: _buildSearchBar(),
+            ),
             if (_selectedDate != null) ...[
               const SizedBox(height: AppSpacing.s2),
               _buildSelectedDateChip(),
@@ -240,7 +279,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             const SizedBox(height: AppSpacing.s4),
 
             // 3. Filter Chips Horizontal
-            _buildFilterChips(countAll, countAction, countDiscard),
+            KeyedSubtree(
+              key: _filterChipsKey,
+              child: _buildFilterChips(countAll, countAction, countDiscard),
+            ),
             const SizedBox(height: AppSpacing.sectionGap),
 
             // Empty history or empty search/filter state
@@ -312,7 +354,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             const SizedBox(height: AppSpacing.s3),
 
             // 7. Kartu Aksi Inspeksi Manual Baglog
-            _buildManualInspectionCard(),
+            KeyedSubtree(
+              key: _manualInspectionCardKey,
+              child: _buildManualInspectionCard(),
+            ),
           ],
         ),
       ),
@@ -349,6 +394,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         ),
         // Tombol refresh/sinkronisasi raised
         GestureDetector(
+          key: _syncButtonKey,
           onTap: syncStatus == HistorySyncStatus.loading
               ? null
               : () => _syncRemoteHistory(showFeedback: true),

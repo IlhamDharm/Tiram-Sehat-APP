@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/auth/auth_session.dart';
 import '../../core/network/api_providers.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/tour/tour_controller.dart';
 import '../../core/components/app_header.dart';
 import '../../core/components/bottom_nav.dart';
 import '../home/home_screen.dart';
@@ -34,12 +35,44 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   BottomNavTab _activeTab = BottomNavTab.home;
   final Set<BottomNavTab> _visitedTabs = {BottomNavTab.home};
+  final GlobalKey _kumbungSwitcherKey = GlobalKey();
+  final GlobalKey _profileButtonKey = GlobalKey();
+  final GlobalKey _scanFabKey = GlobalKey();
+  late final FeatureTourController _tourController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tourController = ref.read(featureTourControllerProvider);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(activeTabProvider.notifier).state = _activeTab;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _tourController.dismissActiveTour();
+    super.dispose();
+  }
 
   void _selectTab(BottomNavTab tab) {
+    _tourController.dismissActiveTour();
+    ref.read(activeTabProvider.notifier).state = tab;
     setState(() {
       _activeTab = tab;
       _visitedTabs.add(tab);
     });
+  }
+
+  Future<void> _handleReplayTour() async {
+    if (_activeTab != BottomNavTab.home) {
+      _selectTab(BottomNavTab.home);
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted) return;
+    await _tourController.resetAllForCurrentUser();
   }
 
   Future<void> _openKumbungSwitcher() async {
@@ -743,6 +776,8 @@ class _AppShellState extends ConsumerState<AppShell> {
     }
 
     if (!mounted) return;
+    _tourController.dismissActiveTour();
+    ref.read(activeTabProvider.notifier).state = BottomNavTab.home;
     ref.read(authTokenProvider.notifier).state = null;
     ref.read(refreshTokenProvider.notifier).state = null;
     ref.read(currentUserProvider.notifier).state = null;
@@ -759,7 +794,12 @@ class _AppShellState extends ConsumerState<AppShell> {
   Widget _screenFor(BottomNavTab tab) {
     switch (tab) {
       case BottomNavTab.home:
-        return HomeScreen(onGoToScan: () => _selectTab(BottomNavTab.scan));
+        return HomeScreen(
+          onGoToScan: () => _selectTab(BottomNavTab.scan),
+          kumbungSwitcherKey: _kumbungSwitcherKey,
+          profileButtonKey: _profileButtonKey,
+          scanFabKey: _scanFabKey,
+        );
       case BottomNavTab.harvest:
         return const HarvestScreen();
       case BottomNavTab.report:
@@ -827,10 +867,13 @@ class _AppShellState extends ConsumerState<AppShell> {
               statusText: user != null ? 'Role: ${user.role.label}' : null,
               activeKumbungName: activeKumbungName,
               onKumbungTap: _openKumbungSwitcher,
+              kumbungSwitcherKey: _kumbungSwitcherKey,
+              profileButtonKey: _profileButtonKey,
               onProfilePress: () => showProfileBottomSheet(
                 context: context,
                 ref: ref,
                 onLogoutConfirm: _handleLogout,
+                onReplayTour: _handleReplayTour,
               ),
             ),
       body: _buildBody(),
@@ -839,6 +882,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           : BottomNav(
               active: _activeTab,
               onChange: (tab) => _selectTab(tab),
+              scanFabKey: _scanFabKey,
             ),
     );
   }

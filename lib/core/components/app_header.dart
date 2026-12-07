@@ -8,6 +8,8 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback? onKumbungTap;
   final VoidCallback? onProfilePress;
   final VoidCallback? onLogoutPress;
+  final GlobalKey? kumbungSwitcherKey;
+  final GlobalKey? profileButtonKey;
 
   const AppHeader({
     super.key,
@@ -16,6 +18,8 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     this.onKumbungTap,
     this.onProfilePress,
     this.onLogoutPress,
+    this.kumbungSwitcherKey,
+    this.profileButtonKey,
   });
 
   @override
@@ -102,6 +106,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
               if (activeKumbungName != null &&
                   activeKumbungName!.isNotEmpty) ...[
                 GestureDetector(
+                  key: kumbungSwitcherKey,
                   onTap: onKumbungTap,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -149,6 +154,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
               Tooltip(
                 message: 'Profil',
                 child: GestureDetector(
+                  key: profileButtonKey,
                   onTap: onProfilePress ?? onLogoutPress,
                   child: Container(
                     width: 38,

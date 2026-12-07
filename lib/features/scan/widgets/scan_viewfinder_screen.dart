@@ -13,6 +13,10 @@ class ScanViewfinderScreen extends StatelessWidget {
   final VoidCallback onToggleMacro;
   final Widget cameraPreview;
   final bool showReticle;
+  final GlobalKey? distancePillKey;
+  final GlobalKey? flashButtonKey;
+  final GlobalKey? macroButtonKey;
+  final GlobalKey? shutterGalleryKey;
 
   const ScanViewfinderScreen({
     super.key,
@@ -25,6 +29,10 @@ class ScanViewfinderScreen extends StatelessWidget {
     required this.onToggleMacro,
     required this.cameraPreview,
     this.showReticle = true,
+    this.distancePillKey,
+    this.flashButtonKey,
+    this.macroButtonKey,
+    this.shutterGalleryKey,
   });
 
   @override
@@ -46,6 +54,8 @@ class ScanViewfinderScreen extends StatelessWidget {
                     flashOn: flashOn,
                     onBack: onBack,
                     onToggleFlash: onToggleFlash,
+                    distancePillKey: distancePillKey,
+                    flashButtonKey: flashButtonKey,
                   ),
                   const Spacer(),
                   if (showReticle) ...[
@@ -60,6 +70,8 @@ class ScanViewfinderScreen extends StatelessWidget {
                     onGallery: onGallery,
                     macroOn: macroOn,
                     onToggleMacro: onToggleMacro,
+                    macroButtonKey: macroButtonKey,
+                    shutterGalleryKey: shutterGalleryKey,
                   ),
                 ],
               );
@@ -75,11 +87,15 @@ class _TopBar extends StatelessWidget {
   final bool flashOn;
   final VoidCallback onBack;
   final VoidCallback onToggleFlash;
+  final GlobalKey? distancePillKey;
+  final GlobalKey? flashButtonKey;
 
   const _TopBar({
     required this.flashOn,
     required this.onBack,
     required this.onToggleFlash,
+    this.distancePillKey,
+    this.flashButtonKey,
   });
 
   @override
@@ -97,9 +113,10 @@ class _TopBar extends StatelessWidget {
             onTap: onBack,
           ),
           const Spacer(),
-          const _DistancePill(),
+          _DistancePill(key: distancePillKey),
           const Spacer(),
           _CircleAction(
+            key: flashButtonKey,
             icon: Icons.flashlight_on_rounded,
             iconColor: AppColors.warning500,
             active: flashOn,
@@ -118,6 +135,7 @@ class _CircleAction extends StatelessWidget {
   final VoidCallback onTap;
 
   const _CircleAction({
+    super.key,
     required this.icon,
     required this.iconColor,
     this.active = false,
@@ -147,7 +165,7 @@ class _CircleAction extends StatelessWidget {
 }
 
 class _DistancePill extends StatelessWidget {
-  const _DistancePill();
+  const _DistancePill({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -276,12 +294,16 @@ class _BottomBar extends StatelessWidget {
   final VoidCallback onGallery;
   final bool macroOn;
   final VoidCallback onToggleMacro;
+  final GlobalKey? macroButtonKey;
+  final GlobalKey? shutterGalleryKey;
 
   const _BottomBar({
     required this.onShutter,
     required this.onGallery,
     required this.macroOn,
     required this.onToggleMacro,
+    this.macroButtonKey,
+    this.shutterGalleryKey,
   });
 
   @override
@@ -301,9 +323,11 @@ class _BottomBar extends StatelessWidget {
       child: Column(
         children: [
           Row(
+            key: shutterGalleryKey,
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
               _SideButton(
+                key: macroButtonKey,
                 icon: Icons.center_focus_strong_rounded,
                 label: 'Makro',
                 active: macroOn,
@@ -339,6 +363,7 @@ class _SideButton extends StatelessWidget {
   final VoidCallback onTap;
 
   const _SideButton({
+    super.key,
     required this.icon,
     required this.label,
     this.active = false,

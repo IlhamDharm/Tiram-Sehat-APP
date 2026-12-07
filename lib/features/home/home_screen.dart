@@ -5,6 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/network/api_providers.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/tour/tour_content.dart';
+import '../../core/tour/tour_controller.dart';
+import '../../core/tour/tour_id.dart';
+import '../../core/components/bottom_nav.dart';
 import '../../core/format/format_helper.dart';
 import '../../core/components/action_button.dart';
 import '../../core/components/app_chip.dart';
@@ -18,8 +22,17 @@ import 'presentation/providers/home_provider.dart';
 class HomeScreen extends ConsumerStatefulWidget {
   /// Dipanggil saat user menekan "Mulai Scan Kumbung" untuk berpindah ke tab scan.
   final VoidCallback? onGoToScan;
+  final GlobalKey? kumbungSwitcherKey;
+  final GlobalKey? profileButtonKey;
+  final GlobalKey? scanFabKey;
 
-  const HomeScreen({super.key, this.onGoToScan});
+  const HomeScreen({
+    super.key,
+    this.onGoToScan,
+    this.kumbungSwitcherKey,
+    this.profileButtonKey,
+    this.scanFabKey,
+  });
 
   @override
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
@@ -29,10 +42,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _animation;
+  late final FeatureTourController _tourController;
+
+  final GlobalKey _allKumbungIncomeKey = GlobalKey();
+  final GlobalKey _incomeCardKey = GlobalKey();
+  final GlobalKey _baglogAturKey = GlobalKey();
+  final GlobalKey _selfCheckCardKey = GlobalKey();
+  String? _scheduledTourSignature;
 
   @override
   void initState() {
     super.initState();
+    _tourController = ref.read(featureTourControllerProvider);
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1500),
@@ -47,6 +68,46 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  void _tryStartHomeTour({required HomeSummary summary, bool force = false}) {
+    if (!mounted) return;
+    if (ref.read(activeTabProvider) != BottomNavTab.home) return;
+
+    final role = ref.read(userRoleProvider);
+    final user = ref.read(currentUserProvider);
+    final sig = '${user?.id ?? ''}_${role.apiValue}';
+    if (!force && _scheduledTourSignature == sig) return;
+    _scheduledTourSignature = sig;
+
+    final kumbungKey = widget.kumbungSwitcherKey ?? GlobalKey();
+    final profileKey = widget.profileButtonKey ?? GlobalKey();
+    final scanFabKey = widget.scanFabKey ?? GlobalKey();
+    final primaryIncomeKey =
+        (role.isPengelola && summary.kumbungIncomes.isNotEmpty)
+            ? _allKumbungIncomeKey
+            : _incomeCardKey;
+
+    final steps = TourContent.buildHomeSteps(
+      role: role,
+      kumbungKey: kumbungKey,
+      profileKey: profileKey,
+      primaryIncomeKey: primaryIncomeKey,
+      baglogAturKey: _baglogAturKey,
+      selfCheckKey: _selfCheckCardKey,
+      scanFabKey: scanFabKey,
+    );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ref.read(activeTabProvider) != BottomNavTab.home) return;
+      _tourController.maybeStartTour(
+        context: context,
+        tourId: TourId.homeOverview,
+        steps: steps,
+        force: force,
+        delay: force ? Duration.zero : const Duration(milliseconds: 400),
+      );
+    });
   }
 
   void _startAnimation() {
@@ -68,6 +129,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<BottomNavTab>(activeTabProvider, (prev, next) {
+      if (next == BottomNavTab.home && prev != BottomNavTab.home) {
+        final summary = ref.read(homeSummaryProvider).valueOrNull;
+        if (summary != null) {
+          _tryStartHomeTour(summary: summary);
+        }
+      }
+    });
+
+    ref.listen<int>(tourReplaySignalProvider, (prev, next) {
+      if (next != prev) {
+        final summary = ref.read(homeSummaryProvider).valueOrNull;
+        if (summary != null) {
+          _tryStartHomeTour(summary: summary, force: true);
+        }
+      }
+    });
+
     final summaryAsync = ref.watch(homeSummaryProvider);
     final role = ref.watch(userRoleProvider);
     final user = ref.watch(currentUserProvider);
@@ -80,6 +159,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       ),
       data: (summary) {
         _startAnimation();
+        _tryStartHomeTour(summary: summary);
         return RefreshIndicator(
           color: AppColors.primary600,
           onRefresh: () async {
@@ -109,20 +189,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 ),
                 if (role.isPengelola && summary.kumbungIncomes.isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.sectionGap),
-                  _AllKumbungsIncomeCard(summary: summary),
+                  _AllKumbungsIncomeCard(
+                    key: _allKumbungIncomeKey,
+                    summary: summary,
+                  ),
                 ],
                 const SizedBox(height: AppSpacing.sectionGap),
-                _IncomeCard(animation: _animation, summary: summary),
+                _IncomeCard(
+                  key: _incomeCardKey,
+                  animation: _animation,
+                  summary: summary,
+                ),
                 const SizedBox(height: AppSpacing.sectionGap),
                 _BaglogCard(
                   animation: _animation,
                   summary: summary,
+                  editButtonKey: _baglogAturKey,
                   onEditTotal: role.isPengelola
                       ? () => _openEditTotalBaglogSheet(summary)
                       : null,
                 ),
                 const SizedBox(height: AppSpacing.sectionGap),
                 _SelfCheckCard(
+                  key: _selfCheckCardKey,
                   animation: _animation,
                   summary: summary,
                   onGoToScan: widget.onGoToScan,
@@ -432,7 +521,11 @@ class _CountUpText extends AnimatedWidget {
 class _IncomeCard extends StatelessWidget {
   final Animation<double> animation;
   final HomeSummary summary;
-  const _IncomeCard({required this.animation, required this.summary});
+  const _IncomeCard({
+    super.key,
+    required this.animation,
+    required this.summary,
+  });
 
   // Format ribuan sederhana tanpa library external
   static String _rupiah(double v) {
@@ -734,11 +827,13 @@ class _BaglogCard extends StatelessWidget {
   final Animation<double> animation;
   final HomeSummary summary;
   final VoidCallback? onEditTotal;
+  final GlobalKey? editButtonKey;
 
   const _BaglogCard({
     required this.animation,
     required this.summary,
     this.onEditTotal,
+    this.editButtonKey,
   });
 
   static String _fmtInt(double v) {
@@ -766,6 +861,7 @@ class _BaglogCard extends StatelessWidget {
       trailing: onEditTotal == null
           ? null
           : NeuSurface(
+              key: editButtonKey,
               variant: NeuVariant.raised,
               radius: AppRadius.pill,
               child: Material(
@@ -1106,6 +1202,7 @@ class _SelfCheckCard extends StatelessWidget {
   final VoidCallback? onGoToScan;
 
   const _SelfCheckCard({
+    super.key,
     required this.animation,
     required this.summary,
     this.onGoToScan,
@@ -1598,7 +1695,7 @@ class _PreviewCalcRow extends StatelessWidget {
 class _AllKumbungsIncomeCard extends StatelessWidget {
   final HomeSummary summary;
 
-  const _AllKumbungsIncomeCard({required this.summary});
+  const _AllKumbungsIncomeCard({super.key, required this.summary});
 
   @override
   Widget build(BuildContext context) {

@@ -10,11 +10,13 @@ import 'manage_farmers_screen.dart';
 /// - Info akun & role
 /// - Ganti Password / PIN (semua role)
 /// - Kelola Akun Petani (khusus Pengelola)
+/// - Panduan Fitur Aplikasi (semua role)
 /// - Logout (semua role)
 Future<void> showProfileBottomSheet({
   required BuildContext context,
   required WidgetRef ref,
   required VoidCallback onLogoutConfirm,
+  VoidCallback? onReplayTour,
 }) async {
   final user = ref.read(currentUserProvider);
   final role = ref.read(userRoleProvider);
@@ -178,7 +180,37 @@ Future<void> showProfileBottomSheet({
                   },
                 ),
 
-              // 3. Logout (Semua Role)
+              // 3. Panduan Fitur Aplikasi (Semua Role)
+              if (onReplayTour != null)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: _menuIcon(
+                    Icons.explore_outlined,
+                    AppColors.primary800,
+                  ),
+                  title: Text(
+                    'Panduan Fitur Aplikasi',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Ulangi panduan interaktif untuk ${role.label}',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    onReplayTour();
+                  },
+                ),
+
+              // 4. Logout (Semua Role)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: _menuIcon(

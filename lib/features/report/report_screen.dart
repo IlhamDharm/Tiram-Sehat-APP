@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/tour/tour_content.dart';
+import '../../core/tour/tour_controller.dart';
+import '../../core/tour/tour_id.dart';
+import '../../core/components/bottom_nav.dart';
 import '../../core/components/neu_surface.dart';
 import '../../core/components/section_card.dart';
 import '../../core/components/segmented_tabs.dart';
@@ -30,6 +34,44 @@ class ReportScreen extends ConsumerStatefulWidget {
 class _ReportScreenState extends ConsumerState<ReportScreen> {
   int _selectedTabIndex = 0;
   static const _tabs = ['Minggu Ini', 'Bulan Ini', 'Tahun Ini'];
+
+  late final FeatureTourController _tourController;
+  final GlobalKey _periodTabsKey = GlobalKey();
+  final GlobalKey _periodNavKey = GlobalKey();
+  final GlobalKey _efficiencyKey = GlobalKey();
+  final GlobalKey _footerActionKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _tourController = ref.read(featureTourControllerProvider);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduleReportTour();
+    });
+  }
+
+  @override
+  void dispose() {
+    _tourController.dismissActiveTour();
+    super.dispose();
+  }
+
+  void _scheduleReportTour() {
+    if (!mounted) return;
+    if (ref.read(activeTabProvider) != BottomNavTab.report) return;
+    final role = ref.read(userRoleProvider);
+    _tourController.maybeStartTour(
+      context: context,
+      tourId: TourId.reportOverview,
+      steps: TourContent.buildReportSteps(
+        role: role,
+        periodTabsKey: _periodTabsKey,
+        navigatorKey: _periodNavKey,
+        efficiencyKey: _efficiencyKey,
+        footerActionKey: _footerActionKey,
+      ),
+    );
+  }
 
   Future<void> _handleExportPdf({
     required WeeklyReportSummary weekly,
@@ -228,6 +270,14 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<BottomNavTab>(activeTabProvider, (prev, next) {
+      if (next == BottomNavTab.report && prev != BottomNavTab.report) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _scheduleReportTour();
+        });
+      }
+    });
+
     final weekly = ref.watch(weeklyHarvestReportProvider);
     final monthly = ref.watch(monthlyHarvestReportProvider);
     final yearly = ref.watch(yearlyHarvestReportProvider);
@@ -267,44 +317,69 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
           const SizedBox(height: AppSpacing.s4),
           _buildSubtitle(),
           const SizedBox(height: AppSpacing.s5),
-          SegmentedTabs(
-            items: _tabs,
-            value: _selectedTabIndex,
-            onChange: (index) => setState(() => _selectedTabIndex = index),
+          KeyedSubtree(
+            key: _periodTabsKey,
+            child: SegmentedTabs(
+              items: _tabs,
+              value: _selectedTabIndex,
+              onChange: (index) => setState(() => _selectedTabIndex = index),
+            ),
           ),
           const SizedBox(height: AppSpacing.s4),
           if (_selectedTabIndex == 0) ...[
-            _buildWeekNavigator(weekly),
+            KeyedSubtree(
+              key: _periodNavKey,
+              child: _buildWeekNavigator(weekly),
+            ),
             const SizedBox(height: AppSpacing.s4),
           ] else if (_selectedTabIndex == 1) ...[
-            _buildMonthNavigator(monthly),
+            KeyedSubtree(
+              key: _periodNavKey,
+              child: _buildMonthNavigator(monthly),
+            ),
             const SizedBox(height: AppSpacing.s4),
           ] else ...[
-            _buildYearNavigator(yearly),
+            KeyedSubtree(
+              key: _periodNavKey,
+              child: _buildYearNavigator(yearly),
+            ),
             const SizedBox(height: AppSpacing.s4),
           ],
           _buildMetricsCards(weekly, monthly, yearly),
           const SizedBox(height: AppSpacing.sectionGap),
-          _buildEfficiencySection(weekly, monthly, yearly, cycle, homeSummary),
+          KeyedSubtree(
+            key: _efficiencyKey,
+            child: _buildEfficiencySection(
+              weekly,
+              monthly,
+              yearly,
+              cycle,
+              homeSummary,
+            ),
+          ),
           const SizedBox(height: AppSpacing.sectionGap),
           _buildAccumulationSection(weekly, monthly, yearly, homeSummary),
           const SizedBox(height: AppSpacing.sectionGap),
           if (role.isPengelola)
-            ActionButton(
-              label: 'Unduh Rekap Laporan Resmi (PDF)',
-              icon: Icons.picture_as_pdf_rounded,
-              variant: ActionVariant.secondary,
-              fullWidth: true,
-              onPress: () => _handleExportPdf(
-                weekly: weekly,
-                monthly: monthly,
-                activePeriodName: activePeriodName,
-                activeKg: activeKg,
-                activeIncome: activeIncome,
+            KeyedSubtree(
+              key: _footerActionKey,
+              child: ActionButton(
+                label: 'Unduh Rekap Laporan Resmi (PDF)',
+                icon: Icons.picture_as_pdf_rounded,
+                variant: ActionVariant.secondary,
+                fullWidth: true,
+                onPress: () => _handleExportPdf(
+                  weekly: weekly,
+                  monthly: monthly,
+                  activePeriodName: activePeriodName,
+                  activeKg: activeKg,
+                  activeIncome: activeIncome,
+                ),
               ),
             )
           else
             Container(
+              key: _footerActionKey,
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(

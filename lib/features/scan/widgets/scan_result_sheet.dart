@@ -20,6 +20,10 @@ class ScanResultSheetContent extends StatefulWidget {
   final String activeKumbungName;
   final void Function(BaglogLocation location) onSaveToHistory;
   final VoidCallback onScanAgain;
+  final GlobalKey? diagnosisHeaderKey;
+  final GlobalKey? mitigationCardKey;
+  final GlobalKey? locationFormKey;
+  final GlobalKey? saveButtonKey;
 
   const ScanResultSheetContent({
     super.key,
@@ -30,6 +34,10 @@ class ScanResultSheetContent extends StatefulWidget {
     this.activeKumbungName = 'Kumbung Blok A',
     required this.onSaveToHistory,
     required this.onScanAgain,
+    this.diagnosisHeaderKey,
+    this.mitigationCardKey,
+    this.locationFormKey,
+    this.saveButtonKey,
   });
 
   @override
@@ -105,7 +113,10 @@ class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _DiagnosisHeader(result: widget.result),
+          _DiagnosisHeader(
+            key: widget.diagnosisHeaderKey,
+            result: widget.result,
+          ),
           const SizedBox(height: AppSpacing.s4),
           _ConfidenceCard(result: widget.result),
           if (isUnknown) ...[
@@ -124,9 +135,13 @@ class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
               capturedBytes: widget.capturedBytes,
             ),
             const SizedBox(height: AppSpacing.sectionGap),
-            _MitigationCard(result: widget.result),
+            _MitigationCard(
+              key: widget.mitigationCardKey,
+              result: widget.result,
+            ),
             const SizedBox(height: AppSpacing.sectionGap),
             _LocationForm(
+              key: widget.locationFormKey,
               rakController: _rakController,
               barisController: _barisController,
               kolomController: _kolomController,
@@ -141,16 +156,19 @@ class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
               },
             ),
             const SizedBox(height: AppSpacing.s4),
-            ActionButton(
-              label: _isSaved
-                  ? 'Sudah Disimpan ke Riwayat'
-                  : 'Simpan ke Riwayat Scan',
-              icon: _isSaved
-                  ? Icons.check_circle_rounded
-                  : Icons.bookmark_add_rounded,
-              variant: _isSaved ? ActionVariant.secondary : ActionVariant.primary,
-              fullWidth: true,
-              onPress: _isSaved ? null : _handleSave,
+            KeyedSubtree(
+              key: widget.saveButtonKey,
+              child: ActionButton(
+                label: _isSaved
+                    ? 'Sudah Disimpan ke Riwayat'
+                    : 'Simpan ke Riwayat Scan',
+                icon: _isSaved
+                    ? Icons.check_circle_rounded
+                    : Icons.bookmark_add_rounded,
+                variant: _isSaved ? ActionVariant.secondary : ActionVariant.primary,
+                fullWidth: true,
+                onPress: _isSaved ? null : _handleSave,
+              ),
             ),
             const SizedBox(height: AppSpacing.s3),
             ActionButton(
@@ -178,6 +196,7 @@ class _LocationForm extends StatelessWidget {
   final VoidCallback onInputChanged;
 
   const _LocationForm({
+    super.key,
     required this.rakController,
     required this.barisController,
     required this.kolomController,
@@ -518,7 +537,7 @@ class _FieldSeparator extends StatelessWidget {
 class _DiagnosisHeader extends StatelessWidget {
   final ScanResult result;
 
-  const _DiagnosisHeader({required this.result});
+  const _DiagnosisHeader({super.key, required this.result});
 
   String get _badgeLabel => !result.isValidDiagnosis
       ? 'Perlu Cek Manual'
@@ -1303,7 +1322,7 @@ class _ImageZoomDialog extends StatelessWidget {
 class _MitigationCard extends StatelessWidget {
   final ScanResult result;
 
-  const _MitigationCard({required this.result});
+  const _MitigationCard({super.key, required this.result});
 
   @override
   Widget build(BuildContext context) {
