@@ -169,6 +169,30 @@ def _clean_rak_code(raw_id: str) -> str:
     return cleaned.upper() or "A-01"
 
 
+def _normalize_baris_and_row_no(
+    baris: str | None, row_no: int | str | None
+) -> tuple[str, int]:
+    """Resolve letter/number row representation into (baris_str, row_no_int)."""
+    raw_baris = (baris or "").strip().upper()
+    if not raw_baris and isinstance(row_no, str):
+        raw_baris = row_no.strip().upper()
+
+    if raw_baris:
+        if len(raw_baris) == 1 and "A" <= raw_baris <= "Z":
+            return raw_baris, ord(raw_baris) - 64
+        if raw_baris.isdigit():
+            num = max(1, int(raw_baris))
+            letter = chr(64 + num) if 1 <= num <= 26 else str(num)
+            return letter, num
+        return raw_baris, 1
+
+    if isinstance(row_no, int) and row_no >= 1:
+        letter = chr(64 + row_no) if 1 <= row_no <= 26 else str(row_no)
+        return letter, row_no
+
+    return "A", 1
+
+
 async def _get_or_create_kumbung_id(conn, user_id: str | None) -> str:
     if user_id:
         cur = await conn.execute(
@@ -204,70 +228,175 @@ async def _get_or_create_kumbung_id(conn, user_id: str | None) -> str:
     return str(row["id"])
 
 
-async def _get_or_create_kumbung_by_code(conn, code: str) -> str:
-    """Resolve a numeric kumbung code, creating the row when missing."""
-    normalized = str(code).strip() or "1"
-    cur = await conn.execute(
-        "SELECT id FROM kumbungs WHERE UPPER(code) = UPPER(%(code)s) LIMIT 1",
-        {"code": normalized},
-    )
-    row = await cur.fetchone()
-    if row:
-        return str(row["id"])
+async def _resolve_kumbung(
+    conn,
+    *,
+    kumbung_id: str | None = None,
+    kumbung_code: str | None = None,
+    kumbung_no: int | None = None,
+    user_id: str | None = None,
+) -> tuple[str, str]:
+    """Resolve active kumbung UUID & code without creating duplicate kumbungs."""
+    if kumbung_id:
+        try:
+            uuid.UUID(str(kumbung_id))
+            cur = await conn.execute(
+                "SELECT id, code FROM kumbungs WHERE id = %(id)s::uuid LIMIT 1",
+                {"id": str(kumbung_id)},
+            )
+            row = await cur.fetchone()
+            if row:
+                return str(row["id"]), str(row["code"])
+        except (ValueError, AttributeError):
+            pass
 
+    if kumbung_code and kumbung_code.strip():
+        clean_code = kumbung_code.strip()
+        cur = await conn.execute(
+            "SELECT id, code FROM kumbungs WHERE UPPER(code) = UPPER(%(code)s) LIMIT 1",
+            {"code": clean_code},
+        )
+        row = await cur.fetchone()
+        if row:
+            return str(row["id"]), str(row["code"])
+
+    if kumbung_no is not None:
+        candidates = [str(kumbung_no)]
+        if 1 <= kumbung_no <= 26:
+            candidates.append(chr(64 + kumbung_no))
+        cur = await conn.execute(
+            """
+            SELECT id, code FROM kumbungs
+            WHERE UPPER(code) = ANY(%(codes)s)
+            ORDER BY CASE WHEN code = %(num_code)s THEN 0 ELSE 1 END
+            LIMIT 1
+            """,
+            {"codes": [c.upper() for c in candidates], "num_code": str(kumbung_no)},
+        )
+        row = await cur.fetchone()
+        if row:
+            return str(row["id"]), str(row["code"])
+
+    if user_id:
+        cur = await conn.execute(
+            """
+            SELECT k.id, k.code
+            FROM user_kumbung_assignments uka
+            JOIN kumbungs k ON k.id = uka.kumbung_id
+            WHERE uka.user_id = %(uid)s::uuid
+            ORDER BY uka.is_primary DESC, uka.assigned_at ASC
+            LIMIT 1
+            """,
+            {"uid": user_id},
+        )
+        row = await cur.fetchone()
+        if row:
+            return str(row["id"]), str(row["code"])
+
+    fallback_code = (kumbung_code or "").strip() or (
+        str(kumbung_no) if kumbung_no is not None else "1"
+    )
     cur = await conn.execute(
         """
         INSERT INTO kumbungs (code, name, is_active)
         VALUES (%(code)s, %(name)s, TRUE)
         ON CONFLICT (code) DO UPDATE SET is_active = TRUE
-        RETURNING id
+        RETURNING id, code
         """,
-        {"code": normalized, "name": f"Kumbung {normalized}"},
+        {"code": fallback_code, "name": f"Kumbung {fallback_code}"},
     )
     row = await cur.fetchone()
     assert row is not None
-    return str(row["id"])
+    return str(row["id"]), str(row["code"])
 
 
-async def _resolve_numeric_location(
-    conn, kumbung_no: int, rak_no: int
+async def _resolve_location_to_rak(
+    conn,
+    *,
+    kumbung_id: str,
+    kumbung_code: str,
+    rak_no: int,
+    baris: str,
+    kolom: int,
 ) -> tuple[str, str, str, int]:
-    """Resolve <KUMBUNG>-<RAK> numeric parts to a rak row."""
-    kumbung_code = str(kumbung_no)
-    rak_code = str(rak_no)
-    kumbung_id = await _get_or_create_kumbung_by_code(conn, kumbung_code)
+    """Resolve (kumbung, rak, baris, kolom) and store rak, baris, kolom in raks."""
+    rak_str = str(rak_no)
+    baris_str = baris.strip().upper()
+    kolom_int = int(kolom)
+    location_rak_code = f"{rak_str}-{baris_str}-{kolom_int}"
 
     cur = await conn.execute(
         """
-        SELECT id, code, rak FROM raks
+        SELECT id, code, rak, baris, kolom FROM raks
         WHERE kumbung_id = %(kid)s::uuid
-          AND (UPPER(code) = UPPER(%(code)s) OR rak = %(code)s)
+          AND (
+            (rak = %(rak)s AND UPPER(COALESCE(baris, '')) = UPPER(%(baris)s) AND kolom = %(kolom)s)
+            OR UPPER(code) = UPPER(%(code)s)
+          )
         ORDER BY code ASC
         LIMIT 1
         """,
-        {"kid": kumbung_id, "code": rak_code},
+        {
+            "kid": kumbung_id,
+            "rak": rak_str,
+            "baris": baris_str,
+            "kolom": kolom_int,
+            "code": location_rak_code,
+        },
     )
     row = await cur.fetchone()
     if row:
+        if row.get("baris") != baris_str or row.get("kolom") != kolom_int or row.get("rak") != rak_str:
+            await conn.execute(
+                """
+                UPDATE raks
+                SET rak = %(rak)s, baris = %(baris)s, kolom = %(kolom)s,
+                    column_count = GREATEST(column_count, %(kolom)s),
+                    updated_at = now()
+                WHERE id = %(id)s::uuid
+                """,
+                {
+                    "id": str(row["id"]),
+                    "rak": rak_str,
+                    "baris": baris_str,
+                    "kolom": kolom_int,
+                },
+            )
         return str(row["id"]), str(row["code"]), kumbung_code, int(rak_no)
 
     cur = await conn.execute(
         """
-        INSERT INTO raks (kumbung_id, code, rak, column_count, is_active)
-        VALUES (%(kid)s::uuid, %(code)s, %(rak)s, 8, TRUE)
+        INSERT INTO raks (kumbung_id, code, rak, baris, kolom, column_count, is_active)
+        VALUES (%(kid)s::uuid, %(code)s, %(rak)s, %(baris)s, %(kolom)s, GREATEST(%(kolom)s, 8), TRUE)
         ON CONFLICT (kumbung_id, code) DO UPDATE
-          SET rak = EXCLUDED.rak, is_active = TRUE
-        RETURNING id, code, rak
+          SET rak = EXCLUDED.rak,
+              baris = EXCLUDED.baris,
+              kolom = EXCLUDED.kolom,
+              column_count = GREATEST(raks.column_count, EXCLUDED.kolom),
+              is_active = TRUE
+        RETURNING id, code
         """,
-        {"kid": kumbung_id, "code": rak_code, "rak": rak_code},
+        {
+            "kid": kumbung_id,
+            "code": location_rak_code,
+            "rak": rak_str,
+            "baris": baris_str,
+            "kolom": kolom_int,
+        },
     )
     row = await cur.fetchone()
     assert row is not None
     return str(row["id"]), str(row["code"]), kumbung_code, int(rak_no)
 
 
-async def _resolve_rak(conn, raw_id: str, user_id: str | None = None) -> tuple[str, str]:
-    """Resolve raw rak identifier (UUID or code like 'B-04' / 'Rak Kumbung A') to a valid (rak_id, rak_code) in DB."""
+async def _resolve_rak(
+    conn,
+    raw_id: str,
+    user_id: str | None = None,
+    baris: str = "A",
+    kolom: int = 1,
+) -> tuple[str, str]:
+    """Resolve raw rak identifier (UUID or code like 'B-04' / '2-A-4') to a valid (rak_id, rak_code) in DB."""
     try:
         uuid.UUID(str(raw_id))
         cur = await conn.execute(
@@ -282,31 +411,38 @@ async def _resolve_rak(conn, raw_id: str, user_id: str | None = None) -> tuple[s
 
     code = _clean_rak_code(raw_id)
 
-    # Lookup exact code (e.g. '2'), or rak number
     cur = await conn.execute(
         """
         SELECT id, code FROM raks
         WHERE UPPER(code) = UPPER(%(code)s)
-           OR rak = %(code)s
+           OR (rak = %(code)s AND UPPER(COALESCE(baris, '')) = UPPER(%(baris)s) AND kolom = %(kolom)s)
         ORDER BY code ASC
         LIMIT 1
         """,
-        {"code": code},
+        {"code": code, "baris": baris, "kolom": kolom},
     )
     row = await cur.fetchone()
     if row:
         return str(row["id"]), str(row["code"])
 
-    # Auto-create missing rak under user's / active kumbung so FK never fails
     kumbung_id = await _get_or_create_kumbung_id(conn, user_id)
     cur = await conn.execute(
         """
-        INSERT INTO raks (kumbung_id, code, rak, column_count, is_active)
-        VALUES (%(kid)s::uuid, %(code)s, %(rak)s, 8, TRUE)
-        ON CONFLICT (kumbung_id, code) DO UPDATE SET is_active = TRUE
+        INSERT INTO raks (kumbung_id, code, rak, baris, kolom, column_count, is_active)
+        VALUES (%(kid)s::uuid, %(code)s, %(rak)s, %(baris)s, %(kolom)s, GREATEST(%(kolom)s, 8), TRUE)
+        ON CONFLICT (kumbung_id, code) DO UPDATE
+          SET baris = COALESCE(raks.baris, EXCLUDED.baris),
+              kolom = COALESCE(raks.kolom, EXCLUDED.kolom),
+              is_active = TRUE
         RETURNING id, code
         """,
-        {"kid": kumbung_id, "code": code, "rak": code},
+        {
+            "kid": kumbung_id,
+            "code": code,
+            "rak": code,
+            "baris": baris,
+            "kolom": kolom,
+        },
     )
     row = await cur.fetchone()
     assert row is not None
@@ -366,10 +502,15 @@ async def create_scan(payload: CreateScanRequest, user_id: str, background_tasks
     scan_method = _normalize_scan_method(payload.scan_method)
     confidence = _normalize_confidence(payload.confidence)
 
+    resolved_baris, resolved_row_no = _normalize_baris_and_row_no(
+        payload.baris, payload.row_no
+    )
+
     insert_data = {
         "user_id": user_id,
         "rak_id": payload.rak_id,
-        "row_no": payload.row_no,
+        "row_no": resolved_row_no,
+        "baris": resolved_baris,
         "column_no": payload.column_no,
         "batch_id": payload.batch_id,
         "disease_id": disease_id,
@@ -399,18 +540,39 @@ async def create_scan(payload: CreateScanRequest, user_id: str, background_tasks
     async def _insert(conn):
         nonlocal resolved_rak_code, resolved_kumbung_code, resolved_rak_no
 
-        if payload.kumbung_no is not None and payload.rak_no is not None:
+        has_kumbung = (
+            payload.kumbung_no is not None
+            or bool((payload.kumbung_code or "").strip())
+            or bool((payload.kumbung_id or "").strip())
+        )
+        if has_kumbung and payload.rak_no is not None:
+            kumbung_id, resolved_kumbung_code = await _resolve_kumbung(
+                conn,
+                kumbung_id=payload.kumbung_id,
+                kumbung_code=payload.kumbung_code,
+                kumbung_no=payload.kumbung_no,
+                user_id=user_id,
+            )
             (
                 resolved_rak_id,
                 resolved_rak_code,
                 resolved_kumbung_code,
                 resolved_rak_no,
-            ) = await _resolve_numeric_location(
-                conn, payload.kumbung_no, payload.rak_no
+            ) = await _resolve_location_to_rak(
+                conn,
+                kumbung_id=kumbung_id,
+                kumbung_code=resolved_kumbung_code,
+                rak_no=payload.rak_no,
+                baris=resolved_baris,
+                kolom=payload.column_no,
             )
         else:
             resolved_rak_id, resolved_rak_code = await _resolve_rak(
-                conn, payload.rak_id or "", user_id=user_id
+                conn,
+                payload.rak_id or "",
+                user_id=user_id,
+                baris=resolved_baris,
+                kolom=payload.column_no,
             )
             cur = await conn.execute(
                 """
@@ -454,13 +616,16 @@ async def create_scan(payload: CreateScanRequest, user_id: str, background_tasks
 
     scan["rak_code"] = resolved_rak_code
     scan["rak_no"] = resolved_rak_no
+    scan["kumbung_code"] = resolved_kumbung_code
     scan["kumbung_no"] = resolved_kumbung_code
-    scan["row_no"] = payload.row_no
+    scan["baris"] = resolved_baris
+    scan["kolom"] = payload.column_no
+    scan["row_no"] = resolved_row_no
     scan["column_no"] = payload.column_no
     if resolved_kumbung_code is not None and resolved_rak_no is not None:
         scan["location_code"] = (
             f"{resolved_kumbung_code}-{resolved_rak_no}-"
-            f"{payload.row_no}-{payload.column_no}"
+            f"{resolved_baris}-{payload.column_no}"
         )
     scan["steps"] = await scan_steps_repo.get_steps_for_scan(str(scan["id"]))
 

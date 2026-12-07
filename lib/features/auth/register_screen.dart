@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/components/neu_surface.dart';
+import '../../core/config/active_kumbung.dart';
 import '../../core/network/api_providers.dart';
 import '../../core/theme/tokens.dart';
 import '../home/presentation/providers/home_provider.dart';
@@ -152,6 +153,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
             container.read(refreshTokenProvider.notifier).state = refreshToken;
           }
           container.read(localKumbungTotalProvider.notifier).state = null;
+          final userMap = res.data['user'];
+          if (userMap is Map<String, dynamic>) {
+            container.read(activeKumbungProvider.notifier).state =
+                ActiveKumbung.fromUserJson(userMap);
+          }
           setState(() => _isLoading = false);
           _completeRegistration(name);
           return;

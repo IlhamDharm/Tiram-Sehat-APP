@@ -1,14 +1,14 @@
 # Web framework
-fastapi==0.115.6
-uvicorn[standard]==0.34.0
+fastapi>=0.115.6
+uvicorn[standard]>=0.34.0
 
 # Database
-psycopg[binary,pool]==3.2.4
-psycopg-pool==3.2.4
+psycopg[binary,pool]>=3.2.10
+psycopg-pool>=3.2.6
 
 # Settings & validation
-pydantic==2.10.4
-pydantic-settings==2.7.1
+pydantic>=2.11.0
+pydantic-settings>=2.7.1
 
 # Auth
 PyJWT==2.10.1

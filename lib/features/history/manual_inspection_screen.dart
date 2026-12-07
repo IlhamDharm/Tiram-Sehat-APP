@@ -197,7 +197,6 @@ class _ManualInspectionScreenState
     'Seluruh Substrat',
   ];
 
-  final TextEditingController _kumbungController = TextEditingController();
   final TextEditingController _rakController = TextEditingController();
   final TextEditingController _barisController = TextEditingController();
   final TextEditingController _kolomController = TextEditingController();
@@ -217,7 +216,6 @@ class _ManualInspectionScreenState
 
   @override
   void dispose() {
-    _kumbungController.dispose();
     _rakController.dispose();
     _barisController.dispose();
     _kolomController.dispose();
@@ -259,22 +257,27 @@ class _ManualInspectionScreenState
     }
   }
 
-  int? _parsePart(TextEditingController controller) {
+  int? _parseNumber(TextEditingController controller) {
     final value = int.tryParse(controller.text.trim());
     if (value == null || value < 1) return null;
     return value;
   }
 
+  String? _parseBaris(TextEditingController controller) {
+    final value = controller.text.trim().toUpperCase();
+    if (!BaglogLocation.isValidBaris(value)) return null;
+    return value;
+  }
+
   BaglogLocation? get _location {
-    final kumbung = _parsePart(_kumbungController);
-    final rak = _parsePart(_rakController);
-    final baris = _parsePart(_barisController);
-    final kolom = _parsePart(_kolomController);
-    if (kumbung == null || rak == null || baris == null || kolom == null) {
+    final rak = _parseNumber(_rakController);
+    final baris = _parseBaris(_barisController);
+    final kolom = _parseNumber(_kolomController);
+    if (rak == null || baris == null || kolom == null) {
       return null;
     }
     return BaglogLocation(
-      kumbung: kumbung,
+      kumbung: ref.read(activeKumbungProvider).number,
       rak: rak,
       baris: baris,
       kolom: kolom,
@@ -406,15 +409,19 @@ class _ManualInspectionScreenState
 
     final api = ref.read(apiClientProvider);
     var savedRemote = false;
+    final activeKumbung = ref.read(activeKumbungProvider);
     if (api.hasToken) {
       try {
         item = await ScanApiService.instance.createManualScan(
           api: api,
           rack: formattedRack,
           column: location.kolom,
+          kumbungId: activeKumbung.id,
+          kumbungCode: activeKumbung.code,
           kumbungNo: location.kumbung,
           rakNo: location.rak,
-          rowNo: location.baris,
+          baris: location.normalizedBaris,
+          rowNo: location.barisNumber,
           diagnosisName: diagnosisName,
           scientificName: scientificName.isNotEmpty ? scientificName : null,
           severity: severityStr,
@@ -554,6 +561,8 @@ class _ManualInspectionScreenState
   }
 
   Widget _buildLocationSection() {
+    final activeKumbung = ref.watch(activeKumbungProvider);
+
     return NeuSurface(
       variant: NeuVariant.raised,
       radius: AppRadius.card,
@@ -562,6 +571,7 @@ class _ManualInspectionScreenState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const _SectionIcon(icon: Icons.my_location_rounded),
               const SizedBox(width: AppSpacing.s3),
@@ -569,16 +579,43 @@ class _ManualInspectionScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Lokasi Baglog',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
+                    Row(
+                      children: [
+                        Text(
+                          'Lokasi Baglog',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.s2),
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary100,
+                              borderRadius: BorderRadius.circular(AppRadius.pill),
+                            ),
+                            child: Text(
+                              activeKumbung.name,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: 3),
                     Text(
-                      'Isi kumbung, rak, baris, dan kolom baglog',
+                      'Isi rak, baris, dan kolom baglog',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         color: AppColors.textSecondary,
@@ -587,6 +624,7 @@ class _ManualInspectionScreenState
                   ],
                 ),
               ),
+              const SizedBox(width: AppSpacing.s2),
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
@@ -611,14 +649,15 @@ class _ManualInspectionScreenState
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: _buildLocationField('Kumbung', _kumbungController, '1'),
-              ),
-              const _LocationSeparator(),
               Expanded(child: _buildLocationField('Rak', _rakController, '2')),
               const _LocationSeparator(),
               Expanded(
-                child: _buildLocationField('Baris', _barisController, '3'),
+                child: _buildLocationField(
+                  'Baris',
+                  _barisController,
+                  'A',
+                  isLetter: true,
+                ),
               ),
               const _LocationSeparator(),
               Expanded(
@@ -628,7 +667,7 @@ class _ManualInspectionScreenState
           ),
           const SizedBox(height: AppSpacing.s3),
           Text(
-            'Kode lokasi: ${_location?.code ?? '1-2-3-4'}',
+            'Kode lokasi: ${_location?.code ?? '${activeKumbung.number}-2-A-4'}',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 12,
               fontWeight: FontWeight.w600,
@@ -640,7 +679,7 @@ class _ManualInspectionScreenState
           if (_showLocationError) ...[
             const SizedBox(height: 6),
             Text(
-              'Kumbung, rak, baris, dan kolom wajib diisi dengan angka (minimal 1).',
+              'Rak (angka), baris (huruf A-Z), dan kolom (angka) wajib diisi.',
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
@@ -656,8 +695,9 @@ class _ManualInspectionScreenState
   Widget _buildLocationField(
     String label,
     TextEditingController controller,
-    String hint,
-  ) {
+    String hint, {
+    bool isLetter = false,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -682,11 +722,20 @@ class _ManualInspectionScreenState
               });
             },
             textAlign: TextAlign.center,
-            keyboardType: TextInputType.number,
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(3),
-            ],
+            textCapitalization: isLetter
+                ? TextCapitalization.characters
+                : TextCapitalization.none,
+            keyboardType: isLetter ? TextInputType.text : TextInputType.number,
+            inputFormatters: isLetter
+                ? [
+                    FilteringTextInputFormatter.allow(RegExp('[a-zA-Z]')),
+                    LengthLimitingTextInputFormatter(1),
+                    _ManualUpperCaseTextFormatter(),
+                  ]
+                : [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(3),
+                  ],
             style: GoogleFonts.plusJakartaSans(
               fontSize: 18,
               fontWeight: FontWeight.w700,
@@ -1243,5 +1292,15 @@ class _SeverityOption extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _ManualUpperCaseTextFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    return newValue.copyWith(text: newValue.text.toUpperCase());
   }
 }

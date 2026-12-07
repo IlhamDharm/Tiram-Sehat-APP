@@ -100,10 +100,9 @@ void main() {
       final locationFields = find.byType(TextField);
       await tester.ensureVisible(locationFields.at(0));
       await tester.pump();
-      await tester.enterText(locationFields.at(0), '1');
-      await tester.enterText(locationFields.at(1), '2');
-      await tester.enterText(locationFields.at(2), '3');
-      await tester.enterText(locationFields.at(3), '4');
+      await tester.enterText(locationFields.at(0), '2');
+      await tester.enterText(locationFields.at(1), 'A');
+      await tester.enterText(locationFields.at(2), '4');
       await tester.ensureVisible(find.text('Simpan ke Riwayat Scan'));
       await tester.pump();
       await tester.tap(find.text('Simpan ke Riwayat Scan'));

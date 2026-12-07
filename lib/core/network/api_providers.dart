@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../config/active_kumbung.dart';
 import '../config/app_env.dart';
 import 'api_client.dart';
 
@@ -12,6 +13,9 @@ List<String> get kBackendFallbackUrls => AppEnv.fallbackUrls;
 /// ApiClient otomatis memakai token ini pada header Authorization.
 final authTokenProvider = StateProvider<String?>((ref) => null);
 final refreshTokenProvider = StateProvider<String?>((ref) => null);
+final activeKumbungProvider = StateProvider<ActiveKumbung>(
+  (ref) => ActiveKumbung.defaultKumbung,
+);
 
 final apiClientProvider = Provider<ApiClient>((ref) {
   final client = ApiClient(

@@ -9,6 +9,7 @@ from app.modules.auth.schemas import RegisterRequest
 from app.modules.scans.schemas import CreateScanRequest, ScanStepIn
 from app.modules.scans.service import (
     _clean_rak_code,
+    _normalize_baris_and_row_no,
     _normalize_confidence,
     _normalize_scan_method,
 )
@@ -74,6 +75,25 @@ class ScanMigrationTests(unittest.TestCase):
         self.assertEqual(_clean_rak_code("Rak-B04"), "B04")
         self.assertEqual(_clean_rak_code("b-04"), "B-04")
         self.assertEqual(_clean_rak_code(""), "A-01")
+
+    def test_normalize_baris_and_row_no(self) -> None:
+        self.assertEqual(_normalize_baris_and_row_no("a", 1), ("A", 1))
+        self.assertEqual(_normalize_baris_and_row_no("C", None), ("C", 3))
+        self.assertEqual(_normalize_baris_and_row_no(None, "b"), ("B", 2))
+        self.assertEqual(_normalize_baris_and_row_no(None, 4), ("D", 4))
+
+    def test_create_scan_request_accepts_letter_baris(self) -> None:
+        req = CreateScanRequest(
+            kumbung_code="A",
+            kumbung_no=1,
+            rak_no=2,
+            baris="A",
+            column_no=4,
+            scanned_at="2026-12-07T10:00:00Z",
+        )
+        self.assertEqual(req.baris, "A")
+        self.assertEqual(req.rak_no, 2)
+        self.assertEqual(req.column_no, 4)
 
 
 if __name__ == "__main__":

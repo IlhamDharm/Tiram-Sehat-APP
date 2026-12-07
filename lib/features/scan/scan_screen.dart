@@ -395,6 +395,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     );
 
     final api = ref.read(apiClientProvider);
+    final activeKumbung = ref.read(activeKumbungProvider);
     final severityStr = switch (activeResult.severity) {
       ScanSeverity.healthy => 'healthy',
       ScanSeverity.mustDiscard => 'must_discard',
@@ -412,9 +413,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
           filename: 'scan_${DateTime.now().millisecondsSinceEpoch}.jpg',
           rack: formattedRack,
           column: location.kolom,
+          kumbungId: activeKumbung.id,
+          kumbungCode: activeKumbung.code,
           kumbungNo: location.kumbung,
           rakNo: location.rak,
-          rowNo: location.baris,
+          baris: location.normalizedBaris,
+          rowNo: location.barisNumber,
           diagnosisName: activeResult.diagnosisName,
           scientificName: activeResult.scientificName,
           confidenceScore: activeResult.confidence,
@@ -526,11 +530,14 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
             onBack: widget.onBack,
           );
         }
+        final activeKumbung = ref.watch(activeKumbungProvider);
         return _ResultView(
           result: activeResult,
           capturedBytes: _capturedBytes,
           cameraPreview: cameraPreviewWidget,
           flashOn: _flashOn,
+          activeKumbungNumber: activeKumbung.number,
+          activeKumbungName: activeKumbung.name,
           onToggleFlash: _toggleFlash,
           onClose: _reset,
           onScanAgain: _reset,
@@ -644,6 +651,8 @@ class _ResultView extends StatelessWidget {
   final Uint8List? capturedBytes;
   final Widget cameraPreview;
   final bool flashOn;
+  final int activeKumbungNumber;
+  final String activeKumbungName;
   final VoidCallback onToggleFlash;
   final VoidCallback onClose;
   final VoidCallback onScanAgain;
@@ -654,6 +663,8 @@ class _ResultView extends StatelessWidget {
     this.capturedBytes,
     required this.cameraPreview,
     required this.flashOn,
+    required this.activeKumbungNumber,
+    required this.activeKumbungName,
     required this.onToggleFlash,
     required this.onClose,
     required this.onScanAgain,
@@ -685,6 +696,8 @@ class _ResultView extends StatelessWidget {
             result: result,
             capturedBytes: capturedBytes,
             scrollController: scrollController,
+            activeKumbungNumber: activeKumbungNumber,
+            activeKumbungName: activeKumbungName,
             onSaveToHistory: onSaveToHistory,
             onScanAgain: onScanAgain,
           ),

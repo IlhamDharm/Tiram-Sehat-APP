@@ -136,12 +136,11 @@ void main() {
     expect(find.byType(ManualInspectionScreen), findsOneWidget);
     expect(find.text('Lokasi Baglog'), findsOneWidget);
 
-    // Isi lokasi numerik: <kumbung>-<rak>-<baris>-<kolom>
+    // Isi lokasi: <rak>-<baris huruf>-<kolom> (kumbung otomatis dari header)
     final locationFields = find.byType(TextField);
-    await tester.enterText(locationFields.at(0), '1');
-    await tester.enterText(locationFields.at(1), '1');
-    await tester.enterText(locationFields.at(2), '1');
-    await tester.enterText(locationFields.at(3), '1');
+    await tester.enterText(locationFields.at(0), '2');
+    await tester.enterText(locationFields.at(1), 'A');
+    await tester.enterText(locationFields.at(2), '4');
     await tester.pump();
 
     // Pilih kondisi Cobweb Mold

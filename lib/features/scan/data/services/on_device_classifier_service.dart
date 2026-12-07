@@ -66,6 +66,7 @@ class OnDeviceClassifierService {
   /// dari pemanggilan paralel.
   static Future<void> init({int threads = 4}) async {
     await _ensureMetadataLoaded();
+    if (kIsWeb) return;
     await _ensureRunner(threads: threads);
   }
 

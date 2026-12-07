@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../core/network/api_providers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/components/action_button.dart';
 import '../../core/components/app_chip.dart';
@@ -93,7 +94,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _HomeGreetingHeader(kumbungName: summary.kumbungName),
+                _HomeGreetingHeader(
+                  kumbungName: summary.kumbungId != null
+                      ? summary.kumbungName
+                      : ref.watch(activeKumbungProvider).name,
+                ),
                 const SizedBox(height: AppSpacing.sectionGap),
                 _IncomeCard(animation: _animation, summary: summary),
                 const SizedBox(height: AppSpacing.sectionGap),
