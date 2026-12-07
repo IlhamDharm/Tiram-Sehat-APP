@@ -1,5 +1,6 @@
-﻿import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/format/format_helper.dart';
+import '../../../../core/network/api_providers.dart';
 import '../../../harvest/domain/models/harvest_entry.dart';
 import '../../../harvest/presentation/providers/harvest_provider.dart';
 import '../../data/datasources/report_local_datasource.dart';
@@ -37,11 +38,12 @@ DateTime getSaturdayOfWeek(DateTime date) {
 }
 
 final selectedReportDateProvider = StateProvider<DateTime>((ref) {
+  final api = ref.watch(apiClientProvider);
   final harvests = ref.watch(harvestListProvider);
-  if (harvests.isNotEmpty) {
+  if (api.hasToken && harvests.isNotEmpty) {
     return harvests.first.dateTime;
   }
-  return DateTime(2024, 10, 24);
+  return DateTime.now();
 });
 
 class WeeklyReportSummary {
@@ -84,10 +86,7 @@ class WeeklyReportSummary {
     return '$prefix${FormatHelper.kg(deltaKg)}';
   }
 
-  String get deltaPctText {
-    final prefix = deltaPct >= 0 ? '+' : '';
-    return '$prefix${deltaPct.toStringAsFixed(1)}%';
-  }
+  String get deltaPctText => '${deltaPct.toStringAsFixed(1)}%';
 
   double get maxDailyKg {
     if (dailyKg.isEmpty) return 0.0;
@@ -131,10 +130,7 @@ class MonthlyReportSummary {
     return '$prefix${FormatHelper.kg(deltaKg)}';
   }
 
-  String get deltaPctText {
-    final prefix = deltaPct >= 0 ? '+' : '';
-    return '$prefix${deltaPct.toStringAsFixed(1)}%';
-  }
+  String get deltaPctText => '${deltaPct.toStringAsFixed(1)}%';
 }
 
 class YearlyReportSummary {
@@ -142,6 +138,10 @@ class YearlyReportSummary {
   final double totalKg;
   final int totalIncome;
   final double avgPrice;
+  final double prevYearKg;
+  final int prevYearIncome;
+  final double deltaKg;
+  final double deltaPct;
   final List<double> quarterlyKg;
   final List<String> quarterLabels;
 
@@ -150,9 +150,20 @@ class YearlyReportSummary {
     required this.totalKg,
     required this.totalIncome,
     required this.avgPrice,
+    this.prevYearKg = 0.0,
+    this.prevYearIncome = 0,
+    this.deltaKg = 0.0,
+    this.deltaPct = 0.0,
     required this.quarterlyKg,
     required this.quarterLabels,
   });
+
+  String get deltaKgText {
+    final prefix = deltaKg >= 0 ? '+' : '';
+    return '$prefix${FormatHelper.kg(deltaKg)}';
+  }
+
+  String get deltaPctText => '${deltaPct.toStringAsFixed(1)}%';
 }
 
 final weeklyHarvestReportProvider = Provider<WeeklyReportSummary>((ref) {
@@ -190,9 +201,9 @@ final weeklyHarvestReportProvider = Provider<WeeklyReportSummary>((ref) {
 
   final totalKg = dailyKg.reduce((a, b) => a + b);
   final totalIncome = dailyIncome.reduce((a, b) => a + b);
-  final avgPrice = totalKg > 0 ? (totalIncome / totalKg) : 15000.0;
+  final avgPrice = totalKg > 0 ? (totalIncome / totalKg) : 0.0;
 
-  // Pekan sebelumnya untuk kalkulasi pertumbuhan
+  // Pekan sebelumnya untuk kalkulasi rasio panen (minggu ini / minggu lalu * 100%)
   final prevSunday = sunday.subtract(const Duration(days: 7));
   final prevSaturday = DateTime(prevSunday.year, prevSunday.month, prevSunday.day, 23, 59, 59, 999).add(const Duration(days: 6));
 
@@ -204,7 +215,7 @@ final weeklyHarvestReportProvider = Provider<WeeklyReportSummary>((ref) {
   final prevWeekIncome = prevWeekEntries.fold<int>(0, (sum, e) => sum + e.grossIncome);
 
   final deltaKg = totalKg - prevWeekKg;
-  final deltaPct = prevWeekKg > 0 ? ((totalKg - prevWeekKg) / prevWeekKg) * 100 : 0.0;
+  final deltaPct = prevWeekKg > 0 ? (totalKg / prevWeekKg) * 100 : 0.0;
 
   return WeeklyReportSummary(
     startDate: sunday,
@@ -237,7 +248,7 @@ final monthlyHarvestReportProvider = Provider<MonthlyReportSummary>((ref) {
 
   final totalKg = thisMonthEntries.fold<double>(0.0, (sum, e) => sum + e.weightKg);
   final totalIncome = thisMonthEntries.fold<int>(0, (sum, e) => sum + e.grossIncome);
-  final avgPrice = totalKg > 0 ? (totalIncome / totalKg) : 15000.0;
+  final avgPrice = totalKg > 0 ? (totalIncome / totalKg) : 0.0;
 
   // Akumulasi 4 pekan dalam sebulan
   final weeklyKg = <double>[0.0, 0.0, 0.0, 0.0];
@@ -257,7 +268,7 @@ final monthlyHarvestReportProvider = Provider<MonthlyReportSummary>((ref) {
   final prevMonthKg = prevMonthEntries.fold<double>(0.0, (sum, e) => sum + e.weightKg);
   final prevMonthIncome = prevMonthEntries.fold<int>(0, (sum, e) => sum + e.grossIncome);
   final deltaKg = totalKg - prevMonthKg;
-  final deltaPct = prevMonthKg > 0 ? ((totalKg - prevMonthKg) / prevMonthKg) * 100 : 0.0;
+  final deltaPct = prevMonthKg > 0 ? (totalKg / prevMonthKg) * 100 : 0.0;
 
   return MonthlyReportSummary(
     year: year,
@@ -289,7 +300,13 @@ final yearlyHarvestReportProvider = Provider<YearlyReportSummary>((ref) {
   final thisYearEntries = harvests.where((h) => h.dateTime.year == year).toList();
   final totalKg = thisYearEntries.fold<double>(0.0, (sum, e) => sum + e.weightKg);
   final totalIncome = thisYearEntries.fold<int>(0, (sum, e) => sum + e.grossIncome);
-  final avgPrice = totalKg > 0 ? (totalIncome / totalKg) : 15000.0;
+  final avgPrice = totalKg > 0 ? (totalIncome / totalKg) : 0.0;
+
+  final prevYearEntries = harvests.where((h) => h.dateTime.year == year - 1).toList();
+  final prevYearKg = prevYearEntries.fold<double>(0.0, (sum, e) => sum + e.weightKg);
+  final prevYearIncome = prevYearEntries.fold<int>(0, (sum, e) => sum + e.grossIncome);
+  final deltaKg = totalKg - prevYearKg;
+  final deltaPct = prevYearKg > 0 ? (totalKg / prevYearKg) * 100 : 0.0;
 
   // Kuartal (Q1 - Q4)
   final quarterlyKg = <double>[0.0, 0.0, 0.0, 0.0];
@@ -303,6 +320,10 @@ final yearlyHarvestReportProvider = Provider<YearlyReportSummary>((ref) {
     totalKg: totalKg,
     totalIncome: totalIncome,
     avgPrice: avgPrice,
+    prevYearKg: prevYearKg,
+    prevYearIncome: prevYearIncome,
+    deltaKg: deltaKg,
+    deltaPct: deltaPct,
     quarterlyKg: quarterlyKg,
     quarterLabels: ['Q1', 'Q2', 'Q3', 'Q4'],
   );

@@ -3,12 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/auth/auth_session.dart';
 import '../../core/network/api_providers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/components/neu_surface.dart';
 import '../home/presentation/providers/home_provider.dart';
 import '../shell/app_shell.dart';
-import 'register_screen.dart';
 
 /// Halaman Login TiramSehat
 /// Mengikuti spesifikasi desain [docs/design/Login_Page.png]
@@ -29,6 +29,7 @@ class _LoginScreenState extends State<LoginScreen>
   final TextEditingController _phoneOrIdController = TextEditingController();
   final TextEditingController _pinController = TextEditingController();
 
+  UserRole _selectedRole = UserRole.petani;
   bool _isObscurePin = true;
   bool _isLoading = false;
   String? _errorMessage;
@@ -226,7 +227,11 @@ class _LoginScreenState extends State<LoginScreen>
         final api = container.read(apiClientProvider);
         final res = await api.post(
           '/api/v1/auth/login',
-          body: {'identifier': identifier, 'pin': pin},
+          body: {
+            'identifier': identifier,
+            'pin': pin,
+            'role': _selectedRole.apiValue,
+          },
         );
         if (!mounted) return;
 
@@ -239,6 +244,19 @@ class _LoginScreenState extends State<LoginScreen>
           if (refreshToken != null && refreshToken.isNotEmpty) {
             container.read(refreshTokenProvider.notifier).state = refreshToken;
           }
+          final userJson = res.data['user'];
+          if (userJson is Map<String, dynamic>) {
+            final authUser = AuthUser.fromJson(userJson);
+            container.read(currentUserProvider.notifier).state = authUser;
+            container.read(activeKumbungIdProvider.notifier).state =
+                authUser.activeKumbungId;
+          } else {
+            container.read(currentUserProvider.notifier).state = AuthUser(
+              id: '',
+              name: identifier,
+              role: _selectedRole,
+            );
+          }
           container.read(localKumbungTotalProvider.notifier).state = null;
           setState(() => _isLoading = false);
           _completeLogin();
@@ -250,6 +268,9 @@ class _LoginScreenState extends State<LoginScreen>
         if (code == 'UNAUTHENTICATED' || code == 'http_401') {
           message =
               'Nomor WhatsApp / ID Petani atau PIN salah. Silakan periksa kembali.';
+        } else if (code == 'ROLE_MISMATCH' || code == 'http_403') {
+          message = res.error?.message ??
+              'Role akun tidak sesuai pilihan Anda. Silakan ganti pilihan role.';
         } else if (code == 'http_422' || code == 'VALIDATION_ERROR') {
           message =
               'Format Nomor WhatsApp / ID Petani atau PIN tidak valid (4–8 angka).';
@@ -386,19 +407,6 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
-  Future<void> _openRegisterScreen() async {
-    final registered = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => RegisterScreen(
-          onRegisterSuccess: () => Navigator.of(context).pop(true),
-        ),
-      ),
-    );
-    if (registered == true && mounted) {
-      _completeLogin();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     SystemChrome.setSystemUIOverlayStyle(
@@ -445,7 +453,9 @@ class _LoginScreenState extends State<LoginScreen>
                         child: Column(
                           children: [
                             Text(
-                              'Selamat Datang, Petani!',
+                              _selectedRole.isPengelola
+                                  ? 'Selamat Datang, Pengelola!'
+                                  : 'Selamat Datang, Petani!',
                               textAlign: TextAlign.center,
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 24,
@@ -474,7 +484,11 @@ class _LoginScreenState extends State<LoginScreen>
                         ),
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.s6),
+                    const SizedBox(height: AppSpacing.s5),
+
+                    // ================= ROLE SELECTOR BUTTONS =================
+                    _buildRoleSelector(),
+                    const SizedBox(height: AppSpacing.s4),
 
                     // ================= 3. FORM CARD =================
                     SlideTransition(
@@ -797,7 +811,20 @@ class _LoginScreenState extends State<LoginScreen>
 
   Widget _buildOfflineContinueButton() {
     return GestureDetector(
-      onTap: _isLoading ? null : _completeLogin,
+      onTap: _isLoading
+          ? null
+          : () {
+              try {
+                final container =
+                    ProviderScope.containerOf(context, listen: false);
+                container.read(currentUserProvider.notifier).state = AuthUser(
+                  id: 'offline-user',
+                  name: _selectedRole.label,
+                  role: _selectedRole,
+                );
+              } catch (_) {}
+              _completeLogin();
+            },
       child: NeuSurface(
         variant: NeuVariant.raised,
         radius: AppRadius.button,
@@ -870,38 +897,115 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
-  /// Footer Mode Offline & Informasi Tambahan
+  Widget _buildRoleSelector() {
+    return NeuSurface(
+      variant: NeuVariant.inset,
+      radius: AppRadius.button,
+      padding: const EdgeInsets.all(4),
+      child: Row(
+        children: [
+          _buildRoleOption(
+            role: UserRole.pengelola,
+            icon: Icons.admin_panel_settings_rounded,
+            label: 'Pengelola',
+          ),
+          const SizedBox(width: 4),
+          _buildRoleOption(
+            role: UserRole.petani,
+            icon: Icons.agriculture_rounded,
+            label: 'Petani',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRoleOption({
+    required UserRole role,
+    required IconData icon,
+    required String label,
+  }) {
+    final isSelected = _selectedRole == role;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          setState(() {
+            _selectedRole = role;
+            _errorMessage = null;
+          });
+        },
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          height: 44,
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.primary800 : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadius.button - 4),
+            boxShadow: isSelected ? AppShadows.buttonPrimary : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 18,
+                color: isSelected ? AppColors.textOnPrimary : AppColors.textMuted,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color:
+                      isSelected ? AppColors.textOnPrimary : AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Footer Informasi Pembuatan Akun sesuai Role
   Widget _buildFooterSection() {
+    final infoText = _selectedRole.isPengelola
+        ? 'Belum memiliki akun? Hubungi Admin untuk pembuatan akun Pengelola.'
+        : 'Belum memiliki akun? Hubungi Pengelola untuk pembuatan akun Petani.';
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         const SizedBox(height: 6),
-        Text.rich(
-          TextSpan(
-            text: 'Petani baru? ',
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 12,
-              color: AppColors.textSecondary,
-            ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.primary100.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              WidgetSpan(
-                alignment: PlaceholderAlignment.middle,
-                child: GestureDetector(
-                  onTap: _openRegisterScreen,
-                  child: Text(
-                    'Registrasi Akun',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary800,
-                      decoration: TextDecoration.underline,
-                    ),
+              const Icon(
+                Icons.info_outline_rounded,
+                size: 16,
+                color: AppColors.primary800,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  infoText,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primary800,
+                    height: 1.4,
                   ),
                 ),
               ),
             ],
           ),
-          textAlign: TextAlign.center,
         ),
       ],
     );

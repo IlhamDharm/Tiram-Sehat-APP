@@ -73,15 +73,28 @@ async def get_harvest(harvest_id: str, user_id: str | None = None) -> dict:
 
 async def list_harvests(
     user_id: str | None = None,
+    role: str = "farmer",
     kumbung_id: str | None = None,
+    scope: str | None = None,
     from_date: str | None = None,
     to_date: str | None = None,
     limit: int = 20,
     cursor: str | None = None,
 ) -> list[dict]:
+    manager_id: str | None = None
+    scoped_user_id: str | None = user_id
+
+    if scope == "all" and role in ("officer", "admin", "pengelola") and user_id:
+        manager_id = user_id
+        scoped_user_id = None
+        kumbung_id = None
+    elif kumbung_id:
+        scoped_user_id = None
+
     return await repository.list_harvests(
-        user_id=user_id,
+        user_id=scoped_user_id,
         kumbung_id=kumbung_id,
+        manager_id=manager_id,
         from_date=from_date,
         to_date=to_date,
         limit=limit,

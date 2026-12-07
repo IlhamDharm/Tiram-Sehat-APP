@@ -37,6 +37,7 @@ async def get_harvest_by_id(
 async def list_harvests(
     user_id: str | None = None,
     kumbung_id: str | None = None,
+    manager_id: str | None = None,
     from_date: str | None = None,
     to_date: str | None = None,
     limit: int = 20,
@@ -51,6 +52,16 @@ async def list_harvests(
     if kumbung_id:
         conditions.append("kumbung_id = %(kumbung_id)s")
         params["kumbung_id"] = kumbung_id
+    if manager_id:
+        conditions.append(
+            """kumbung_id IN (
+                SELECT k.id FROM kumbungs k
+                LEFT JOIN kumbung_managers km ON km.kumbung_id = k.id
+                WHERE k.is_active = TRUE
+                  AND (k.manager_id = %(manager_id)s::uuid OR km.manager_id = %(manager_id)s::uuid)
+            )"""
+        )
+        params["manager_id"] = manager_id
     if from_date:
         conditions.append("harvested_at >= %(from_date)s")
         params["from_date"] = from_date

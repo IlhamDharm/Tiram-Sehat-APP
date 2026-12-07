@@ -116,13 +116,21 @@ async def list_scans(
     user_id: str,
     status: str | None = None,
     rak_id: str | None = None,
+    kumbung_id: str | None = None,
     disease_id: str | None = None,
     limit: int = 20,
     cursor: str | None = None,
 ) -> list[dict]:
     """List scans with optional filters, cursor-paginated."""
-    conditions = ["s.user_id = %(user_id)s"]
-    params: dict = {"user_id": user_id, "limit": limit}
+    conditions = []
+    params: dict = {"limit": limit}
+
+    if kumbung_id:
+        conditions.append("r.kumbung_id = %(kumbung_id)s::uuid")
+        params["kumbung_id"] = kumbung_id
+    else:
+        conditions.append("s.user_id = %(user_id)s")
+        params["user_id"] = user_id
 
     if status:
         conditions.append("s.status = %(status)s")

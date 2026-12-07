@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from app.core.database import fetch_one, with_transaction
+from app.core.database import fetch_all, fetch_one, with_transaction
 
 logger = logging.getLogger(__name__)
 
@@ -95,8 +95,8 @@ async def get_home_summary_data(
         )::int AS discarded_count
       FROM scans s
       LEFT JOIN raks r ON r.id = s.rak_id
-      WHERE (%(user_id)s::uuid IS NULL OR s.user_id = %(user_id)s::uuid)
-        AND (%(kumbung_id)s::uuid IS NULL OR r.kumbung_id = %(kumbung_id)s::uuid)
+      WHERE (%(kumbung_id)s::uuid IS NOT NULL AND r.kumbung_id = %(kumbung_id)s::uuid)
+         OR (%(kumbung_id)s::uuid IS NULL AND (%(user_id)s::uuid IS NULL OR s.user_id = %(user_id)s::uuid))
     ),
     self_check_row AS (
       SELECT COALESCE(di.checked_count, 0) AS checked,
@@ -288,3 +288,36 @@ async def upsert_kumbung_total_baglogs(
         }
 
     return await with_transaction(_tx)
+
+
+async def get_manager_kumbungs_income_summary(
+    manager_id: str,
+    date_str: str,
+) -> list[dict[str, Any]]:
+    """Aggregate harvest weight and income per kumbung managed by a Pengelola (M2M)."""
+    query = """
+    SELECT DISTINCT k.id::text AS kumbung_id,
+           k.code AS kumbung_code,
+           k.name AS kumbung_name,
+           COALESCE(SUM(he.weight_kg), 0)::float8 AS total_kg,
+           COALESCE(SUM(he.gross_income), 0)::bigint AS total_income,
+           COALESCE(
+             SUM(he.gross_income) FILTER (
+               WHERE (he.harvested_at AT TIME ZONE 'Asia/Jakarta')::date = %(date)s::date
+             ),
+             0
+           )::bigint AS today_income
+    FROM kumbungs k
+    LEFT JOIN harvest_entries he ON he.kumbung_id = k.id
+    WHERE k.is_active = TRUE
+      AND (
+        k.manager_id = %(manager_id)s::uuid
+        OR EXISTS (
+          SELECT 1 FROM kumbung_managers km
+          WHERE km.kumbung_id = k.id AND km.manager_id = %(manager_id)s::uuid
+        )
+      )
+    GROUP BY k.id, k.code, k.name
+    ORDER BY k.code ASC
+    """
+    return await fetch_all(query, {"manager_id": manager_id, "date": date_str})

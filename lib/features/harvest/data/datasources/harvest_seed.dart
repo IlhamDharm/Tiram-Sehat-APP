@@ -1,4 +1,4 @@
-﻿import '../../domain/models/harvest_entry.dart';
+import '../../domain/models/harvest_entry.dart';
 
 /// Seed panen untuk demo laporan mingguan/bulanan/tahunan.
 ///
@@ -161,30 +161,6 @@ List<HarvestEntry> buildInitialHarvests() {
       grossIncome: 877500,
     ),
   ];
-
-  // Jika perangkat berjalan pada waktu saat ini (bukan 2024), tambahkan sampel untuk pekan berjalan
-  final now = DateTime.now();
-  if (now.year != 2024) {
-    final d = DateTime(now.year, now.month, now.day);
-    final daysSinceSun = d.weekday == DateTime.sunday ? 0 : d.weekday;
-    final sun = d.subtract(Duration(days: daysSinceSun));
-
-    final sampleWeights = [16.0, 17.5, 19.0, 20.3, 24.5, 22.0, 25.5];
-    for (int i = 0; i < 7; i++) {
-      final currentDay = sun.add(Duration(days: i, hours: 7, minutes: 30));
-      if (!currentDay.isAfter(now.add(const Duration(hours: 1)))) {
-        final w = sampleWeights[i % sampleWeights.length];
-        list.add(HarvestEntry(
-          id: 'now-${currentDay.millisecondsSinceEpoch}',
-          dateTime: currentDay,
-          weightKg: w,
-          pricePerKg: 15000,
-          grossIncome: (w * 15000).round(),
-          note: 'Panen pekan berjalan hari ke-${i + 1}',
-        ));
-      }
-    }
-  }
 
   list.sort((a, b) => b.dateTime.compareTo(a.dateTime));
   return list;

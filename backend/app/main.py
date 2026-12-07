@@ -70,6 +70,7 @@ def create_app() -> FastAPI:
     from app.modules.diseases.router import router as diseases_router  # noqa: F811
     from app.modules.home.router import router as home_router
     from app.modules.reports.router import router as reports_router
+    from app.modules.kumbungs.router import router as kumbungs_router
 
     app.include_router(auth_router, prefix="/api/v1/auth", tags=["Auth"])
     app.include_router(uploads_router, prefix="/api/v1/uploads", tags=["Uploads"])
@@ -79,6 +80,7 @@ def create_app() -> FastAPI:
     app.include_router(diseases_router, prefix="/api/v1/diseases", tags=["Diseases"])
     app.include_router(home_router, prefix="/api/v1/home", tags=["Home"])
     app.include_router(reports_router, prefix="/api/v1/reports", tags=["Reports"])
+    app.include_router(kumbungs_router, prefix="/api/v1/kumbungs", tags=["Kumbungs"])
 
     # ── Health check ────────────────────────────────
     @app.get("/health")

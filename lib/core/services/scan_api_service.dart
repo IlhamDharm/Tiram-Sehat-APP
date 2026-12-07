@@ -280,12 +280,18 @@ class ScanApiService {
   }
 
   /// Mengambil seluruh riwayat hasil pemindaian dari `/api/v1/scans`.
-  Future<List<HistoryItem>> fetchScanHistory({ApiClient? api}) async {
+  Future<List<HistoryItem>> fetchScanHistory({
+    ApiClient? api,
+    String? kumbungId,
+  }) async {
     if (api == null || !api.hasToken) {
       throw Exception('Belum terautentikasi ke server.');
     }
 
-    final res = await api.get('/api/v1/scans', query: {'limit': '100'});
+    final res = await api.get('/api/v1/scans', query: {
+      'limit': '100',
+      if (kumbungId != null && kumbungId.isNotEmpty) 'kumbung_id': kumbungId,
+    });
     if (res.error != null) {
       throw Exception(res.error!.message);
     }

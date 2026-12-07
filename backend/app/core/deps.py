@@ -1,4 +1,4 @@
-"""Shared FastAPI dependencies for authentication."""
+"""Shared FastAPI dependencies for authentication and role guards."""
 from __future__ import annotations
 
 from fastapi import Header
@@ -6,8 +6,10 @@ from fastapi import Header
 from app.core.exceptions import AppException
 from app.core.security import decode_access_token
 
+MANAGER_ROLES = {"officer", "admin", "pengelola"}
 
-def _decode_bearer(authorization: str) -> str:
+
+def _decode_claims(authorization: str) -> dict[str, str]:
     token = authorization.removeprefix("Bearer ")
     try:
         payload = decode_access_token(token)
@@ -21,7 +23,12 @@ def _decode_bearer(authorization: str) -> str:
         raise AppException(
             401, "UNAUTHENTICATED", "Token tidak berisi identitas pengguna"
         )
-    return str(user_id)
+    role = str(payload.get("role") or "farmer").lower()
+    return {"user_id": str(user_id), "role": role}
+
+
+def _decode_bearer(authorization: str) -> str:
+    return _decode_claims(authorization)["user_id"]
 
 
 async def get_current_user_id(
@@ -35,14 +42,35 @@ async def get_current_user_id(
     return _decode_bearer(authorization)
 
 
+async def get_current_user_claims(
+    authorization: str | None = Header(None),
+) -> dict[str, str]:
+    """Require a valid Bearer token and return {'user_id', 'role'}."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise AppException(
+            401, "UNAUTHENTICATED", "Header Authorization tidak ditemukan"
+        )
+    return _decode_claims(authorization)
+
+
+async def require_manager(
+    authorization: str | None = Header(None),
+) -> dict[str, str]:
+    """Require an authenticated Pengelola (officer/admin) account."""
+    claims = await get_current_user_claims(authorization)
+    if claims["role"] not in MANAGER_ROLES:
+        raise AppException(
+            403,
+            "FORBIDDEN",
+            "Fitur ini hanya dapat diakses oleh akun Pengelola.",
+        )
+    return claims
+
+
 async def get_optional_user_id(
     authorization: str | None = Header(None),
 ) -> str | None:
-    """Allow anonymous access, but reject a malformed/expired token.
-
-    Dipakai endpoint publik seperti ringkasan beranda: tanpa token tetap boleh,
-    tetapi token yang dikirim harus valid agar error tidak tertelan diam-diam.
-    """
+    """Allow anonymous access, but reject a malformed/expired token."""
     if not authorization:
         return None
     if not authorization.startswith("Bearer "):
@@ -50,3 +78,16 @@ async def get_optional_user_id(
             401, "UNAUTHENTICATED", "Format header Authorization tidak valid"
         )
     return _decode_bearer(authorization)
+
+
+async def get_optional_user_claims(
+    authorization: str | None = Header(None),
+) -> dict[str, str] | None:
+    """Optional Bearer claims for endpoints that support both public & scoped access."""
+    if not authorization:
+        return None
+    if not authorization.startswith("Bearer "):
+        raise AppException(
+            401, "UNAUTHENTICATED", "Format header Authorization tidak valid"
+        )
+    return _decode_claims(authorization)

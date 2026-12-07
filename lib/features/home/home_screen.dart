@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/format/format_helper.dart';
+import '../../core/network/api_providers.dart';
 import '../../core/components/action_button.dart';
 import '../../core/components/app_chip.dart';
 import '../../core/components/neu_surface.dart';
@@ -67,6 +69,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   @override
   Widget build(BuildContext context) {
     final summaryAsync = ref.watch(homeSummaryProvider);
+    final role = ref.watch(userRoleProvider);
+    final user = ref.watch(currentUserProvider);
 
     return summaryAsync.when(
       loading: () => const _HomeShimmerLoading(),
@@ -93,14 +97,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _HomeGreetingHeader(kumbungName: summary.kumbungName),
+                _HomeGreetingHeader(
+                  userName: user?.name,
+                  kumbungName: (user != null && user.kumbungs.isEmpty)
+                      ? 'Kumbung...'
+                      : (user?.activeKumbung?.name.isNotEmpty == true
+                          ? user!.activeKumbung!.name
+                          : (summary.kumbungName.trim().isNotEmpty
+                              ? summary.kumbungName
+                              : 'Kumbung...')),
+                ),
+                if (role.isPengelola && summary.kumbungIncomes.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.sectionGap),
+                  _AllKumbungsIncomeCard(summary: summary),
+                ],
                 const SizedBox(height: AppSpacing.sectionGap),
                 _IncomeCard(animation: _animation, summary: summary),
                 const SizedBox(height: AppSpacing.sectionGap),
                 _BaglogCard(
                   animation: _animation,
                   summary: summary,
-                  onEditTotal: () => _openEditTotalBaglogSheet(summary),
+                  onEditTotal: role.isPengelola
+                      ? () => _openEditTotalBaglogSheet(summary)
+                      : null,
                 ),
                 const SizedBox(height: AppSpacing.sectionGap),
                 _SelfCheckCard(
@@ -330,11 +349,16 @@ class _HomeErrorState extends StatelessWidget {
 }
 
 class _HomeGreetingHeader extends StatelessWidget {
+  final String? userName;
   final String kumbungName;
-  const _HomeGreetingHeader({required this.kumbungName});
+  const _HomeGreetingHeader({this.userName, required this.kumbungName});
 
   @override
   Widget build(BuildContext context) {
+    final greetingName =
+        (userName != null && userName!.trim().isNotEmpty)
+            ? userName!.trim()
+            : 'Pengguna';
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -343,7 +367,7 @@ class _HomeGreetingHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Selamat Pagi, Petani BUMDes',
+                'Selamat Datang, $greetingName',
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 13,
                   fontWeight: FontWeight.w400,
@@ -709,12 +733,12 @@ class _IncomeCard extends StatelessWidget {
 class _BaglogCard extends StatelessWidget {
   final Animation<double> animation;
   final HomeSummary summary;
-  final VoidCallback onEditTotal;
+  final VoidCallback? onEditTotal;
 
   const _BaglogCard({
     required this.animation,
     required this.summary,
-    required this.onEditTotal,
+    this.onEditTotal,
   });
 
   static String _fmtInt(double v) {
@@ -739,40 +763,43 @@ class _BaglogCard extends StatelessWidget {
     return SectionCard(
       icon: Icons.inventory_2_outlined,
       title: 'Ringkasan Siklus Baglog',
-      trailing: NeuSurface(
-        variant: NeuVariant.raised,
-        radius: AppRadius.pill,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            key: const Key('edit_kumbung_total_button'),
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            onTap: onEditTotal,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.edit_outlined,
-                    size: 14,
-                    color: AppColors.primary800,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Atur',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary800,
+      trailing: onEditTotal == null
+          ? null
+          : NeuSurface(
+              variant: NeuVariant.raised,
+              radius: AppRadius.pill,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  key: const Key('edit_kumbung_total_button'),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  onTap: onEditTotal,
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.edit_outlined,
+                          size: 14,
+                          color: AppColors.primary800,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Atur',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary800,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
-          ),
-        ),
-      ),
       children: Column(
         children: [
           NeuSurface(
@@ -1563,6 +1590,105 @@ class _PreviewCalcRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Kartu Total Pendapatan Semua Kumbung (khusus Pengelola yang memiliki >= 1 kumbung).
+class _AllKumbungsIncomeCard extends StatelessWidget {
+  final HomeSummary summary;
+
+  const _AllKumbungsIncomeCard({required this.summary});
+
+  @override
+  Widget build(BuildContext context) {
+    return NeuSurface(
+      variant: NeuVariant.raised,
+      radius: AppRadius.card,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.primary100,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.account_balance_wallet_rounded,
+                  color: AppColors.primary800,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Total Pendapatan Semua Kumbung',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      '${summary.kumbungIncomes.length} kumbung aktif • Total ${FormatHelper.kg(summary.allKumbungsTotalKg)}',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11.5,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            FormatHelper.rupiah(summary.allKumbungsTotalIncome),
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              color: AppColors.primary800,
+            ),
+          ),
+          const SizedBox(height: 10),
+          ...summary.kumbungIncomes.map(
+            (item) => Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${item.kumbungName} (${FormatHelper.kg(item.totalKg)})',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Text(
+                    FormatHelper.rupiah(item.totalIncome),
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

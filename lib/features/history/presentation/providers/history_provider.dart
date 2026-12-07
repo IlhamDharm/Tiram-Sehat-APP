@@ -28,9 +28,11 @@ final scanMutationTickProvider = StateProvider<int>((ref) => 0);
 
 final historyControllerProvider =
     StateNotifierProvider<HistoryController, List<HistoryItem>>((ref) {
+  final activeKumbungId = ref.watch(activeKumbungIdProvider);
   return HistoryController(
     ref.watch(historyRepositoryProvider),
     api: ref.watch(apiClientProvider),
+    activeKumbungId: activeKumbungId,
     onRemoteMutated: () {
       ref.read(scanMutationTickProvider.notifier).state++;
     },
@@ -43,11 +45,13 @@ class HistoryController extends StateNotifier<List<HistoryItem>> {
   HistoryController(
     this._repository, {
     this.api,
+    this.activeKumbungId,
     this.onRemoteMutated,
   }) : super(_repository.getHistory());
 
   final HistoryRepository _repository;
   final ApiClient? api;
+  final String? activeKumbungId;
   final void Function()? onRemoteMutated;
 
   void refresh() => state = _repository.getHistory();
@@ -62,7 +66,10 @@ class HistoryController extends StateNotifier<List<HistoryItem>> {
       return HistorySyncStatus.unauthenticated;
     }
     try {
-      final remote = await ScanApiService.instance.fetchScanHistory(api: api);
+      final remote = await ScanApiService.instance.fetchScanHistory(
+        api: api,
+        kumbungId: activeKumbungId,
+      );
       final remoteIds = remote.map((item) => item.id).toSet();
       final localOnly = state.where((item) => !remoteIds.contains(item.id));
       state = [...remote, ...localOnly];

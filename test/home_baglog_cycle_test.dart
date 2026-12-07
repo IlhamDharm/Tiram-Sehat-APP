@@ -56,7 +56,8 @@ class _FakeHomeRemoteDataSource extends HomeRemoteDataSource {
   }
 
   @override
-  Future<HomeSummary> getSummary({DateTime? date}) async => _build();
+  Future<HomeSummary> getSummary({DateTime? date, String? kumbungId}) async =>
+      _build();
 
   @override
   Future<HomeSummary> updateBaglogTotal({

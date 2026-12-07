@@ -72,6 +72,28 @@ CREATE TABLE IF NOT EXISTS user_kumbung_assignments (
     UNIQUE (user_id, kumbung_id)
 );
 
+CREATE TABLE IF NOT EXISTS kumbung_managers (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    kumbung_id  UUID NOT NULL REFERENCES kumbungs(id) ON DELETE CASCADE,
+    manager_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    is_owner    BOOLEAN NOT NULL DEFAULT FALSE,
+    assigned_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (kumbung_id, manager_id)
+);
+
+CREATE TABLE IF NOT EXISTS manager_farmer_relations (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    manager_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    farmer_id   UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status      TEXT NOT NULL DEFAULT 'active'
+                CHECK (status IN ('active', 'inactive')),
+    notes       TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (manager_id, farmer_id),
+    CHECK (manager_id <> farmer_id)
+);
+
 CREATE TABLE IF NOT EXISTS raks (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     kumbung_id    UUID NOT NULL REFERENCES kumbungs(id) ON DELETE CASCADE,
