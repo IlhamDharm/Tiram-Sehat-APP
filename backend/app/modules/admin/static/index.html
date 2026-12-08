@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TiramSehat — Admin Dashboard</title>
+<link rel="icon" type="image/png" href="/admin/assets/logo.png?v=2">
+<link rel="stylesheet" href="/admin/assets/admin.css?v=4">
+</head>
+<body>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+<main id="loginView" class="auth-wrap">
+<section class="card auth-card">
+<img src="/admin/assets/logo.png?v=2" alt="Logo TiramSehat" class="brand-logo" width="92" height="92">
+<h1>Administrator TiramSehat</h1>
+<p class="muted">Masuk untuk mengelola akun Pengelola dan operasional sistem.</p>
+<div id="loginError" class="alert alert-danger hidden" role="alert"></div>
+<form id="loginForm" class="stack">
+<label class="field"><span>Email atau No. WhatsApp</span><input id="loginId" type="text" autocomplete="username" required placeholder="admin@tiramsehat.id / 08..."></label>
+<label class="field"><span>Sandi / PIN Administrator</span><div class="pwd-wrap"><input id="loginPwd" type="password" autocomplete="current-password" required placeholder="Masukkan sandi"><button type="button" class="pwd-toggle" data-toggle-pwd="loginPwd" aria-label="Tampilkan sandi" aria-pressed="false"><svg class="ico-eye" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="ico-eye-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></div></label>
+<button id="loginBtn" type="submit" class="btn btn-primary btn-block">Masuk Dashboard</button>
+</form>
+</section>
+</main>
+
+<div id="appView" class="hidden">
+<header class="topbar">
+<div class="topbar-inner">
+<div class="row-gap">
+<img src="/admin/assets/logo.png?v=2" alt="Logo TiramSehat" class="brand-logo brand-logo-sm" width="40" height="40">
+<div><strong>TiramSehat Admin</strong><div id="adminIdText" class="muted text-xs">Administrator</div></div>
+</div>
+<div class="row-gap">
+<button id="btnPwd" type="button" class="btn btn-ghost btn-sm">Ubah Sandi</button>
+<button id="btnLogout" type="button" class="btn btn-outline btn-sm">Keluar</button>
+</div>
+</div>
+</header>
+
+<main class="container stack-lg">
+<section class="stats-grid" aria-label="Ringkasan Sistem">
+<article class="card stat-card"><span class="stat-label">Pengelola Aktif</span><strong id="stActive" class="stat-value text-primary">-</strong></article>
+<article class="card stat-card"><span class="stat-label">Pengelola Nonaktif</span><strong id="stInactive" class="stat-value text-warning">-</strong></article>
+<article class="card stat-card"><span class="stat-label">Kumbung Aktif</span><strong id="stKumbung" class="stat-value">-</strong></article>
+<article class="card stat-card"><span class="stat-label">Petani Terdaftar</span><strong id="stFarmer" class="stat-value">-</strong></article>
+</section>
+
+<section class="card">
+<div class="toolbar">
+<div><h2>Daftar Akun Pengelola</h2><p class="muted text-sm">Akun pengelola yang dapat mengelola kumbung dan petani di aplikasi.</p></div>
+<button id="btnAdd" type="button" class="btn btn-primary">+ Tambah Pengelola</button>
+</div>
+<div class="filters">
+<input id="qInput" type="search" class="input-search" placeholder="Cari nama, no. WhatsApp, atau email...">
+<select id="statusSel" class="input-select" aria-label="Filter status">
+<option value="all">Semua Status</option>
+<option value="active">Aktif</option>
+<option value="inactive">Nonaktif</option>
+</select>
+</div>
+<div class="table-wrap">
+<table class="table">
+<thead><tr><th>Pengelola</th><th>No. WhatsApp</th><th>Email</th><th>Kumbung</th><th>Petani</th><th>Status</th><th>Dibuat</th><th class="text-right">Aksi</th></tr></thead>
+<tbody id="mgrBody"><tr><td colspan="8" class="empty-cell">Memuat data...</td></tr></tbody>
+</table>
+</div>
+<div class="pagination">
+<span id="pageInfo" class="muted text-sm">0 data</span>
+<div class="row-gap">
+<button id="btnPrev" type="button" class="btn btn-ghost btn-sm" disabled>Sebelumnya</button>
+<button id="btnNext" type="button" class="btn btn-ghost btn-sm" disabled>Berikutnya</button>
+</div>
+</div>
+</section>
+</main>
+</div>
+
+<dialog id="createDlg" class="modal">
+<form id="createForm" class="modal-card stack">
+<div class="modal-head"><h3>Tambah Akun Pengelola</h3><button type="button" class="btn-icon" data-close="createDlg" aria-label="Tutup">&times;</button></div>
+<label class="field"><span>Nama Lengkap *</span><input id="cName" type="text" required minlength="2" maxlength="120" placeholder="Ahmad Budiman"></label>
+<label class="field"><span>No. WhatsApp *</span><input id="cPhone" type="tel" required minlength="8" maxlength="24" placeholder="081234567890"></label>
+<label class="field"><span>Email (Opsional)</span><input id="cEmail" type="email" maxlength="160" placeholder="pengelola@tiramsehat.id"></label>
+<div class="field">
+<span>PIN Awal (4–8 digit angka) *</span>
+<div class="row-gap">
+<input id="cPin" type="text" inputmode="numeric" pattern="[0-9]{4,8}" required minlength="4" maxlength="8" placeholder="6 digit angka">
+<button id="btnGenCreatePin" type="button" class="btn btn-outline btn-sm">Acak PIN</button>
+</div>
+</div>
+<label class="check-row"><input id="cWithK" type="checkbox"><span>Sekaligus buat Kumbung awal</span></label>
+<div id="cKFields" class="inset-box stack hidden">
+<label class="field"><span>Kode Kumbung *</span><input id="cKCode" type="text" maxlength="24" placeholder="K-01"></label>
+<label class="field"><span>Nama Kumbung *</span><input id="cKName" type="text" maxlength="120" placeholder="Kumbung Margomulyo 1"></label>
+<label class="field"><span>Alamat (Opsional)</span><input id="cKAddr" type="text" maxlength="255" placeholder="Desa Margomulyo"></label>
+</div>
+<div class="modal-foot"><button type="button" class="btn btn-ghost" data-close="createDlg">Batal</button><button id="cSub" type="submit" class="btn btn-primary">Simpan</button></div>
+</form>
+</dialog>
+
+<dialog id="credDlg" class="modal">
+<div class="modal-card stack">
+<div class="modal-head"><h3 id="credTitle">Kredensial Pengelola</h3><button type="button" class="btn-icon" data-close="credDlg" aria-label="Tutup">&times;</button></div>
+<p class="muted text-sm">Simpan dan bagikan kredensial ini untuk login di aplikasi Flutter.</p>
+<pre id="credText" class="cred-box"></pre>
+<div class="modal-foot"><button id="btnCopy" type="button" class="btn btn-primary">Salin</button><button type="button" class="btn btn-ghost" data-close="credDlg">Tutup</button></div>
+</div>
+</dialog>
+
+<dialog id="editDlg" class="modal">
+<form id="editForm" class="modal-card stack">
+<div class="modal-head"><h3>Edit Profil Pengelola</h3><button type="button" class="btn-icon" data-close="editDlg" aria-label="Tutup">&times;</button></div>
+<input id="eId" type="hidden">
+<label class="field"><span>Nama Lengkap *</span><input id="eName" type="text" required minlength="2" maxlength="120"></label>
+<label class="field"><span>No. WhatsApp *</span><input id="ePhone" type="tel" required minlength="8" maxlength="24"></label>
+<label class="field"><span>Email (Opsional)</span><input id="eEmail" type="email" maxlength="160"></label>
+<div class="modal-foot"><button type="button" class="btn btn-ghost" data-close="editDlg">Batal</button><button id="eSub" type="submit" class="btn btn-primary">Simpan</button></div>
+</form>
+</dialog>
+
+<dialog id="pinDlg" class="modal">
+<form id="pinForm" class="modal-card stack">
+<div class="modal-head"><h3>Reset PIN Pengelola</h3><button type="button" class="btn-icon" data-close="pinDlg" aria-label="Tutup">&times;</button></div>
+<input id="rId" type="hidden">
+<p id="rTarget" class="muted text-sm"></p>
+<div class="alert alert-warn text-sm">Reset PIN otomatis menghentikan sesi login aktif Pengelola ini.</div>
+<div class="field">
+<span>PIN Baru (4–8 digit angka) *</span>
+<div class="row-gap">
+<input id="rPin" type="text" inputmode="numeric" pattern="[0-9]{4,8}" required minlength="4" maxlength="8" placeholder="6 digit angka">
+<button id="btnGenResetPin" type="button" class="btn btn-outline btn-sm">Acak PIN</button>
+</div>
+</div>
+<div class="modal-foot"><button type="button" class="btn btn-ghost" data-close="pinDlg">Batal</button><button id="rSub" type="submit" class="btn btn-primary">Reset PIN</button></div>
+</form>
+</dialog>
+
+<dialog id="detailDlg" class="modal modal-wide">
+<div class="modal-card stack">
+<div class="modal-head"><h3>Detail Pengelola</h3><button type="button" class="btn-icon" data-close="detailDlg" aria-label="Tutup">&times;</button></div>
+<div id="dProf" class="inset-box stack-sm"></div>
+<div class="stack-sm"><strong class="text-sm">Kumbung Dikelola</strong><ul id="dKumbungs" class="simple-list"></ul></div>
+<div class="stack-sm"><strong class="text-sm">Petani Binaan (Read-only)</strong><ul id="dFarmers" class="simple-list"></ul></div>
+<div class="modal-foot"><button type="button" class="btn btn-ghost" data-close="detailDlg">Tutup</button></div>
+</div>
+</dialog>
+
+<dialog id="pwdDlg" class="modal">
+<form id="pwdForm" class="modal-card stack">
+<div class="modal-head"><h3>Ubah Sandi Administrator</h3><button type="button" class="btn-icon" data-close="pwdDlg" aria-label="Tutup">&times;</button></div>
+<label class="field"><span>Sandi Saat Ini *</span><div class="pwd-wrap"><input id="pCur" type="password" required minlength="4" maxlength="72"><button type="button" class="pwd-toggle" data-toggle-pwd="pCur" aria-label="Tampilkan sandi" aria-pressed="false"><svg class="ico-eye" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="ico-eye-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></div></label>
+<label class="field"><span>Sandi Baru (min. 6 karakter) *</span><div class="pwd-wrap"><input id="pNew" type="password" required minlength="6" maxlength="72"><button type="button" class="pwd-toggle" data-toggle-pwd="pNew" aria-label="Tampilkan sandi" aria-pressed="false"><svg class="ico-eye" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="ico-eye-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></div></label>
+<label class="field"><span>Konfirmasi Sandi Baru *</span><div class="pwd-wrap"><input id="pConf" type="password" required minlength="6" maxlength="72"><button type="button" class="pwd-toggle" data-toggle-pwd="pConf" aria-label="Tampilkan sandi" aria-pressed="false"><svg class="ico-eye" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="ico-eye-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></div></label>
+<div class="modal-foot"><button type="button" class="btn btn-ghost" data-close="pwdDlg">Batal</button><button id="pSub" type="submit" class="btn btn-primary">Perbarui</button></div>
+</form>
+</dialog>
+
+<dialog id="cfmDlg" class="modal">
+<div class="modal-card stack">
+<div class="modal-head"><h3 id="cfmTitle">Konfirmasi</h3><button type="button" class="btn-icon" data-close="cfmDlg" aria-label="Tutup">&times;</button></div>
+<p id="cfmMsg" class="text-sm"></p>
+<div class="modal-foot"><button type="button" class="btn btn-ghost" data-close="cfmDlg">Batal</button><button id="cfmOk" type="button" class="btn btn-danger">Lanjutkan</button></div>
+</div>
+</dialog>
+
+<script src="/admin/assets/admin.js?v=2" defer></script>
+</body>
+</html>

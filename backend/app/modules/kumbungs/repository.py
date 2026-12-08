@@ -7,7 +7,7 @@ from app.core.database import fetch_all, fetch_one
 
 
 async def list_managers() -> list[dict]:
-    """Return active Pengelola (officer/admin) users with their kumbung counts."""
+    """Return active Pengelola (officer) users with their kumbung counts."""
     return await fetch_all(
         """
         SELECT u.id::text AS id,
@@ -23,7 +23,7 @@ async def list_managers() -> list[dict]:
             JOIN kumbungs k ON k.id = km.kumbung_id
             WHERE k.is_active = TRUE
         ) km_k ON km_k.manager_id = u.id
-        WHERE u.role IN ('officer', 'admin') AND u.is_active = TRUE
+        WHERE u.role = 'officer' AND u.is_active = TRUE
         GROUP BY u.id, u.name, u.phone
         ORDER BY u.name ASC
         """
