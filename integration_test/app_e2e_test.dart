@@ -27,6 +27,19 @@ void main() {
     return false;
   }
 
+  Future<void> dismissTourIfVisible(WidgetTester tester) async {
+    for (int i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+      final skipBtn = find.byKey(const ValueKey('tour_skip_button'));
+      if (skipBtn.evaluate().isNotEmpty) {
+        await tester.ensureVisible(skipBtn.first);
+        await tester.tap(skipBtn.first);
+        await tester.pump(const Duration(milliseconds: 600));
+        return;
+      }
+    }
+  }
+
   group('TiramSehat E2E User Journey', () {
     testWidgets(
       'TC-01 s/d TC-06: Onboarding -> Login (Negative & Positive) -> Beranda -> Buku Panen -> Laporan -> Riwayat -> Logout',
@@ -43,10 +56,15 @@ void main() {
         await tester.pump(const Duration(milliseconds: 800));
         await tester.pump(const Duration(milliseconds: 800));
 
-        // Pastikan masuk ke LoginScreen
+        // Pilih role Pengelola dan pastikan masuk ke LoginScreen
+        final pengelolaBtn = await waitForFinder(tester, find.text('Pengelola'));
+        expect(pengelolaBtn, isTrue, reason: 'Tombol pilih role Pengelola harus tampil');
+        await tester.tap(find.text('Pengelola'));
+        await tester.pump(const Duration(milliseconds: 400));
+
         final onLogin = await waitForFinder(
           tester,
-          find.text('Selamat Datang, Petani!'),
+          find.text('Selamat Datang, Pengelola!'),
         );
         expect(onLogin, isTrue, reason: 'Harus berpindah ke LoginScreen setelah Lewati');
 
@@ -54,7 +72,7 @@ void main() {
         final textFields = find.byType(TextField);
         expect(textFields, findsAtLeastNWidgets(2));
 
-        await tester.enterText(textFields.at(0), '081234567890');
+        await tester.enterText(textFields.at(0), '081100001111');
         await tester.enterText(textFields.at(1), '999999');
         await tester.pump(const Duration(milliseconds: 300));
 
@@ -65,9 +83,9 @@ void main() {
         // Tunggu respons error dari server
         await tester.pump(const Duration(seconds: 3));
         // Masih di LoginScreen (tidak masuk ke Beranda)
-        expect(find.text('Selamat Datang, Petani!'), findsOneWidget);
+        expect(find.text('Selamat Datang, Pengelola!'), findsOneWidget);
 
-        // TC-01c: Positive Test — Login dengan akun petani seed (081234567890 / 123456)
+        // TC-01c: Positive Test — Login dengan akun Pengelola awal (081100001111 / 123456)
         await tester.enterText(textFields.at(1), '123456');
         await tester.pump(const Duration(milliseconds: 300));
 
@@ -82,6 +100,9 @@ void main() {
         );
         expect(enteredHome, isTrue, reason: 'Login dengan akun valid harus masuk ke Beranda');
 
+        // Tutup Feature Tour spotlight jika otomatis muncul untuk user baru
+        await dismissTourIfVisible(tester);
+
         // TC-02: Verifikasi Dashboard Beranda
         expect(find.text('Buku Panen'), findsOneWidget);
         expect(find.text('Laporan'), findsOneWidget);
@@ -90,26 +111,29 @@ void main() {
         // TC-03: Buku Panen (Input -> Estimasi Realtime -> Simpan -> Riwayat & Kas)
         await tester.tap(find.text('Buku Panen'));
         await tester.pump(const Duration(milliseconds: 600));
+        await dismissTourIfVisible(tester);
 
         expect(find.text('Catat Hasil Panen'), findsOneWidget);
 
-        final addWeightIcon = find.byIcon(Icons.add_rounded);
-        if (addWeightIcon.evaluate().isNotEmpty) {
-          await tester.ensureVisible(addWeightIcon.first);
-          await tester.tap(addWeightIcon.first);
-          await tester.pump(const Duration(milliseconds: 300));
-        }
+        final weightField = find.byKey(const ValueKey('harvest-weight-input'));
+        await tester.ensureVisible(weightField);
+        await tester.enterText(weightField, '12.5');
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump(const Duration(milliseconds: 500));
 
         final saveHarvestBtn = find.text('Simpan Data Panen');
         await tester.ensureVisible(saveHarvestBtn);
+        await tester.pump(const Duration(milliseconds: 300));
         await tester.tap(saveHarvestBtn);
         await tester.pump(const Duration(seconds: 2));
 
         expect(find.text('Catatan Riwayat Petik & Kas'), findsOneWidget);
+        await dismissTourIfVisible(tester);
 
         // TC-05: Evaluasi & Laporan
         await tester.tap(find.text('Laporan'));
         await tester.pump(const Duration(milliseconds: 600));
+        await dismissTourIfVisible(tester);
 
         expect(find.text('Evaluasi & Laporan'), findsOneWidget);
         await tester.tap(find.text('Bulan Ini'));
@@ -133,12 +157,17 @@ void main() {
         // TC-04 (Riwayat Deteksi Baglog)
         await tester.tap(find.text('Riwayat'));
         await tester.pump(const Duration(milliseconds: 600));
+        await dismissTourIfVisible(tester);
         expect(find.text('Riwayat Deteksi Baglog'), findsOneWidget);
 
-        // TC-06: Logout
-        final logoutIcon = find.byIcon(Icons.logout_rounded);
-        expect(logoutIcon, findsOneWidget);
-        await tester.tap(logoutIcon);
+        // TC-06: Logout lewat Menu Profil
+        final profileIcon = find.byIcon(Icons.person_rounded);
+        expect(profileIcon, findsOneWidget);
+        await tester.tap(profileIcon);
+        await tester.pump(const Duration(milliseconds: 500));
+
+        expect(find.text('Keluar (Logout)'), findsOneWidget);
+        await tester.tap(find.text('Keluar (Logout)'));
         await tester.pump(const Duration(milliseconds: 500));
 
         expect(find.text('Keluar dari Akun?'), findsOneWidget);
@@ -146,7 +175,7 @@ void main() {
 
         final backToLogin = await waitForFinder(
           tester,
-          find.text('Selamat Datang, Petani!'),
+          find.textContaining('Selamat Datang,'),
           timeout: const Duration(seconds: 10),
         );
         expect(backToLogin, isTrue, reason: 'Setelah logout harus kembali ke LoginScreen');
