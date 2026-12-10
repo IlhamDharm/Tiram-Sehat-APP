@@ -29,14 +29,20 @@ def verify_pin(pin: str, hashed: str) -> bool:
 # ── JWT helpers ─────────────────────────────────────────────────────────────
 
 
-def create_access_token(user_id: Any, role: str, extra: dict[str, Any] | None = None) -> str:
+def create_access_token(
+    user_id: Any,
+    role: str,
+    extra: dict[str, Any] | None = None,
+    ttl_seconds: int | None = None,
+) -> str:
     """Create a short-lived JWT access token."""
     now = datetime.now(timezone.utc)
+    ttl = ttl_seconds if ttl_seconds is not None else settings.JWT_ACCESS_TTL_SECONDS
     payload: dict[str, Any] = {
         "sub": str(user_id),
         "role": role,
         "iat": now,
-        "exp": now + timedelta(seconds=settings.JWT_ACCESS_TTL_SECONDS),
+        "exp": now + timedelta(seconds=ttl),
         "jti": uuid4().hex,
     }
     if extra:

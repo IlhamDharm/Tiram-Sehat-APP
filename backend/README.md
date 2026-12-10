@@ -94,6 +94,23 @@ async def list_items(user_id: str = Depends(get_current_user_id)):
 | Harvests | `GET/POST /api/v1/harvests`, `GET/PATCH/DELETE /api/v1/harvests/{id}` |
 | Uploads | `POST /api/v1/uploads/sign`, `/image`, `/verify` |
 | Reports | `GET /api/v1/reports/daily`, `/trend`, `/monthly` |
+| Admin Web & API | `GET /admin`, `/api/v1/admin/auth/*`, `/api/v1/admin/stats`, `/api/v1/admin/managers/*` |
+
+## Dashboard Administrator & Deployment AlwaysData
+
+Dashboard admin ringan tersedia di `/admin` (static HTML/CSS/JS tanpa Node.js atau dependensi Python tambahan) untuk mengelola akun Pengelola (`role = 'officer'`).
+
+1. Jalankan migrasi indeks admin: `migrations/005_admin_dashboard_indexes.sql`.
+2. Buat akun Administrator pertama via CLI:
+   ```bash
+   python scripts/create_admin.py --name "Admin Utama" --phone "081200000001" --email "admin@tiramsehat.id"
+   ```
+3. Pada hosting **AlwaysData** dengan RAM terbatas, atur di `.env`:
+   ```env
+   APP_ENV=production
+   PRELOAD_ML_MODEL=false
+   DB_POOL_MAX_SIZE=5
+   ```
 
 ## Catatan keamanan
 

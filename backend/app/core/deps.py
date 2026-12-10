@@ -1,12 +1,16 @@
 """Shared FastAPI dependencies for authentication and role guards."""
 from __future__ import annotations
 
-from fastapi import Header
+from fastapi import Header, Request
 
+from app.core.config import settings
 from app.core.exceptions import AppException
 from app.core.security import decode_access_token
 
 MANAGER_ROLES = {"officer", "admin", "pengelola"}
+ADMIN_ROLES = {"admin"}
+ADMIN_CSRF_HEADER = "x-admin-csrf"
+_MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
 def _decode_claims(authorization: str) -> dict[str, str]:
@@ -63,6 +67,41 @@ async def require_manager(
             403,
             "FORBIDDEN",
             "Fitur ini hanya dapat diakses oleh akun Pengelola.",
+        )
+    return claims
+
+
+async def require_admin(
+    request: Request,
+    authorization: str | None = Header(None),
+) -> dict[str, str]:
+    """Require an authenticated Administrator (`admin`) via Bearer token or HttpOnly cookie."""
+    if authorization:
+        if not authorization.startswith("Bearer "):
+            raise AppException(
+                401, "UNAUTHENTICATED", "Format header Authorization tidak valid"
+            )
+        claims = _decode_claims(authorization)
+    else:
+        cookie_token = request.cookies.get(settings.ADMIN_COOKIE_NAME)
+        if not cookie_token:
+            raise AppException(
+                401, "UNAUTHENTICATED", "Sesi administrator tidak ditemukan"
+            )
+        if request.method.upper() in _MUTATING_METHODS:
+            if request.headers.get(ADMIN_CSRF_HEADER) != "1":
+                raise AppException(
+                    403,
+                    "CSRF_FAILED",
+                    "Permintaan tidak valid (header keamanan tidak ditemukan)",
+                )
+        claims = _decode_claims(f"Bearer {cookie_token}")
+
+    if claims["role"] not in ADMIN_ROLES:
+        raise AppException(
+            403,
+            "FORBIDDEN",
+            "Fitur ini hanya dapat diakses oleh Administrator.",
         )
     return claims
 
