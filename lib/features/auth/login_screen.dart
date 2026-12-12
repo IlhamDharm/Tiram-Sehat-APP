@@ -359,7 +359,9 @@ class _LoginScreenState extends State<LoginScreen>
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Bantuan Pemulihan Akun Petani',
+                        _selectedRole.isPengelola
+                            ? 'Bantuan Pemulihan Akun Pengelola'
+                            : 'Bantuan Pemulihan Akun Petani',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 12,
                           color: AppColors.textSecondary,
@@ -376,7 +378,9 @@ class _LoginScreenState extends State<LoginScreen>
               radius: AppRadius.tile,
               padding: const EdgeInsets.all(AppSpacing.s4),
               child: Text(
-                'Demi keamanan data hasil panen kumbung, silakan hubungi Ketua Kelompok Tani atau Pengurus BUMDes Margomulyo untuk reset PIN akun Anda.',
+                _selectedRole.isPengelola
+                    ? 'Demi keamanan data kumbung, silakan hubungi Admin untuk reset PIN akun Pengelola Anda.'
+                    : 'Demi keamanan data hasil panen kumbung, silakan hubungi Pengelola atau Admin untuk reset PIN akun Anda.',
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 13,
                   height: 1.5,

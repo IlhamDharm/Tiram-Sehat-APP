@@ -1,279 +1,207 @@
 # TiramSehat
 
-> **Aplikasi manajemen kesehatan baglog & panen jamur tiram untuk petani BUMDes Margomulyo.**
+> **Aplikasi manajemen kesehatan baglog, pencatatan panen multi-kumbung, dan deteksi penyakit jamur tiram berbasis AI (on-device TFLite) untuk BUMDes Margomulyo.**
 
-TiramSehat adalah aplikasi mobile berbasis Flutter yang dirancang khusus untuk membantu petani jamur tiram di bawah naungan BUMDes Margomulyo dalam memantau kondisi kesehatan baglog, mencatat hasil panen, mendeteksi dini penyakit jamur melalui kamera, serta menghasilkan laporan produksi secara ringkas — semua dalam satu genggaman.
+[![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Python-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-336791?logo=postgresql&logoColor=white)](https://neon.tech)
+[![TensorFlow Lite](https://img.shields.io/badge/TensorFlow%20Lite-On--Device-FF6F00?logo=tensorflow&logoColor=white)](https://www.tensorflow.org/lite)
+
+**TiramSehat** membantu **Pengelola** dan **Petani** jamur tiram di bawah naungan BUMDes Margomulyo memantau kesehatan baglog secara real-time, mendeteksi kontaminasi/penyakit sejak dini melalui kamera smartphone, mencatat hasil panen per kumbung, serta menyusun laporan produksi secara terstruktur.
 
 ---
 
-## Tujuan Aplikasi
+## Ringkasan Solusi
 
-| Masalah | Solusi TiramSehat |
+| Tantangan di Lapangan | Solusi di TiramSehat |
 |---|---|
-| Deteksi penyakit baglog yang terlambat & subjektif | Scan kamera dengan analisis visual langsung di perangkat |
-| Pencatatan panen masih manual & rawan hilang | Form pencatatan digital dengan kalkulasi otomatis |
-| Tidak ada gambaran kondisi kumbung secara real-time | Beranda ringkasan dengan data siklus baglog & estimasi pendapatan |
-| Laporan produksi sulit dibuat & tidak konsisten | Halaman laporan dengan grafik tren & ringkasan bulanan |
+| Deteksi penyakit baglog terlambat & subjektif | Pemindaian kamera real-time dengan model CNN/MobileNet **TFLite on-device** beserta langkah mitigasi |
+| Pencatatan panen manual, tercecer, dan tercampur antar kumbung | Buku Panen digital terpisah per kumbung dengan kalkulasi pendapatan otomatis |
+| Pengelola kesulitan memantau banyak kumbung & petani | Manajemen **multi-kumbung**, **rekap pendapatan semua kumbung**, dan pengelolaan akun petani (many-to-many) |
+| Laporan produksi dan evaluasi siklus sulit disusun | Halaman **Laporan** (Mingguan, Bulanan, Tahunan) lengkap dengan persentase tren & ekspor **PDF** |
+
+---
+
+## Peran Pengguna (Role-Based Access)
+
+| Fitur | Pengelola | Petani |
+| :--- | :---: | :---: |
+| Onboarding & Login (Nomor WhatsApp + PIN) | Ya | Ya |
+| Beranda & Pindah Kumbung | Semua kumbung milik pengelola | Hanya kumbung yang ditugaskan |
+| Tambah / Edit / Hapus Kumbung | Ya | — |
+| Total Pendapatan Semua Kumbung | Ya | — |
+| **Scan Kumbung & Simpan Diagnosa** | Ya | Ya |
+| **Riwayat Diagnosa & Inspeksi Manual** | Ya | Ya |
+| **Buku Panen** | Input & lihat riwayat kas | Mode **Hanya Lihat** |
+| **Laporan Produksi & Ekspor PDF** | Ya | Mode **Hanya Lihat** |
+| **Kelola Akun Petani** (Tambah, Edit, Nonaktifkan, Assign Kumbung) | Ya | — |
+| Ganti PIN & Panduan Fitur Interaktif | Ya | Ya |
 
 ---
 
 ## Fitur Utama
 
-### Beranda (Home)
-- Sapaan otomatis sesuai waktu & informasi kumbung yang sedang dipantau
-- **Estimasi pendapatan panen hari ini** — dihitung otomatis dari berat × harga jual
-- **Ringkasan siklus baglog** — total aktif, sehat produktif, bisa diobati, afkir, dan tingkat kesehatan
-- **Target pengecekan harian** — indikator pencapaian jumlah baglog yang sudah diperiksa
-- Tombol **"Mulai Scan Kumbung"** yang langsung membuka halaman scan
+### 1. Autentikasi & Profil
+- **Pemilihan Role** di layar login (**Pengelola** dan **Petani**) menggunakan Nomor WhatsApp & PIN dengan autentikasi JWT + refresh token.
+- **Profile Sheet**: ganti password/PIN, akses **Panduan Fitur Aplikasi** (feature tour interaktif berbasis role), **Kelola Akun Petani** (khusus Pengelola), dan Logout.
 
-### Scan Kumbung (Scan)
-- Tampilan kamera layar penuh agar proses pemindaian baglog lebih leluasa dan jelas
-- Deteksi otomatis kondisi baglog melalui kamera — mendeteksi jenis penyakit jamur, lokasi infeksi, dan tingkat keparahannya
-- Hasil scan menampilkan: nama diagnosis, nama ilmiah, tingkat akurasi deteksi, dan rekomendasi langkah penanganan bertahap
-- Opsi simpan hasil ke riwayat
+### 2. Beranda (Home) & Multi-Kumbung
+- Sapaan personal (`Selamat Datang, <Nama User>`) dan **switcher kumbung** di header atas (`Kelola & Pilih Kumbung`).
+- Pengelola dapat menambah, mengedit, atau menghapus kumbung (dengan validasi kode kumbung unik) serta memantau **Total Pendapatan Semua Kumbung**.
+- Ringkasan estimasi pendapatan panen, berat panen terakhir, siklus kesehatan baglog, serta target pengecekan harian.
 
-### Catat Panen (Harvest)
-- Form pencatatan berat panen (Kg) dan harga jual per Kg
-- Hitung otomatis total pendapatan kotor (sebelum dikurangi biaya)
-- Pilihan tanggal & waktu panen
-- Kolom catatan tambahan (jika diperlukan)
+### 3. Scan Kumbung (TFLite On-Device) & Riwayat
+- Kamera layar penuh untuk memindai kondisi baglog secara langsung di perangkat menggunakan **TensorFlow Lite**.
+- Menampilkan hasil diagnosis, tingkat keyakinan (*confidence*), tingkat keparahan, dan langkah penanganan bertahap.
+- **Riwayat Diagnosa** & **Inspeksi Manual Baglog** untuk pencatatan kondisi kumbung harian.
 
-### Riwayat Diagnosa (History)
-- Daftar riwayat scan tersusun dalam 3 kategori: **Perlu Tindakan**, **Selesai Diobati & Pulih**, dan **Riwayat Terarsip**
-- Daftar riwayat yang bisa diklik untuk melihat detail lengkap dengan detail status, catatan penanganan, dan tombol konfirmasi
-- Label warna sesuai kondisi baglog (Kuning: Waspada, Merah: Bahaya, Hijau: Sehat/Pulih)
+### 4. Buku Panen & Laporan Produksi
+- **Buku Panen**: input angka berat jamur (Kg), pilihan harga jual per Kg, kalkulasi pendapatan kotor otomatis, dan tab **Riwayat & Kas**.
+- **Laporan**: filter **Minggu Ini**, **Bulan Ini**, dan **Tahun Ini** dengan perbandingan rasio terhadap periode sebelumnya, metrik keberhasilan panen, serta fitur **Cetak / Ekspor PDF**.
 
-### Laporan Produksi (Report)
-- Ringkasan produksi harian: berat panen serta selisihnya (naik/turun) dibandingkan hari sebelumnya
-- Grafik tren tingkat kesehatan baglog
-- Rangkuman bulanan: pendapatan, total panen Kg, estimasi kerugian yang berhasil dicegah
-- Informasi kelompok (batch) tanam yang sedang berjalan (jenis jamur, usia hari, dan kualitas/grade)
-
-### Autentikasi (Auth)
-- **Onboarding screen** bertahap — memperkenalkan fitur utama aplikasi kepada pengguna baru
-- **Login screen** — mendukung login email/password dan Google Sign-In
-- Desain visual modern dengan ilustrasi animasi
+### 5. Web Admin Dashboard (`backend/app/modules/admin`)
+- Dashboard web ringan untuk administrator dalam mengelola akun **Pengelola** dan memantau sistem secara terpusat.
 
 ---
 
-## Alur Penggunaan
+## Arsitektur & Struktur Proyek
 
+```text
+Tiram-Sehat-APP/
+├── lib/
+│   ├── main.dart                     # Entry point — ProviderScope + MaterialApp
+│   ├── core/
+│   │   ├── components/               # Komponen UI reusable (AppHeader, NeuSurface, BottomNav, FeatureTour)
+│   │   ├── format/                   # Helper format angka, mata uang, & tanggal
+│   │   ├── network/                  # ApiClient, authTokenProvider, & manajemen sesi JWT
+│   │   └── theme/                    # Design tokens & AppTheme (Plus Jakarta Sans)
+│   └── features/
+│       ├── auth/                     # Onboarding & Login (Pengelola / Petani)
+│       ├── home/                     # Beranda, ringkasan kumbung & siklus baglog
+│       ├── scan/                     # Kamera, klasifikasi TFLite on-device, & antrean offline
+│       ├── harvest/                  # Buku Panen & Riwayat Kas
+│       ├── history/                  # Riwayat Diagnosa & Inspeksi Manual Baglog
+│       ├── report/                   # Laporan Mingguan/Bulanan/Tahunan & ekspor PDF
+│       ├── profile/                  # Profile Sheet, Ganti PIN, & Kelola Akun Petani
+│       └── shell/app_shell.dart      # Navigasi utama & Kumbung Switcher
+├── backend/
+│   ├── app/
+│   │   ├── core/                     # Config, database pool (psycopg), security, dependencies
+│   │   └── modules/                  # admin, auth, baglogs, diseases, harvests, kumbungs, reports, scans, uploads
+│   ├── migrations/                   # Skema SQL & migrasi PostgreSQL (Neon)
+│   ├── scripts/                      # Utilitas (create_admin.py, dll.)
+│   └── run.py                        # Entry point server FastAPI (port 8000)
+├── ml-service/                       # Layanan inferensi ML & Gradio (opsional server-side)
+├── assets/models/                    # Model TFLite & labels.json
+├── integration_test/                 # Flutter integration_test E2E
+├── android/app/src/androidTest/      # Native Android Espresso smoke test
+├── tests_appium/                     # Appium E2E suite (UiAutomator2) & generator laporan Excel
+└── docs/                             # Dokumentasi arsitektur, ERD, bug report, hasil & panduan testing
 ```
-Buka Aplikasi
-     │
-     ▼
-[Onboarding] ──► [Login / Google Sign-In]
-                        │
-                        ▼
-              ┌─────[Beranda]─────┐
-              │         │         │
-              ▼         ▼         ▼
-           [Scan]   [Panen]   [Laporan]
-              │
-              ▼
-       [Hasil Diagnosa]
-              │
-      ┌───────┴───────┐
-      ▼               ▼
-  Simpan ke        Abaikan
-  [Riwayat]
-      │
-      ▼
-  Konfirmasi
-  Tindakan Lanjut
-```
-
-> **Status integrasi saat ini:** Beranda, Scan (upload Cloudinary + antrean
-> offline), Buku Panen, dan Laporan sudah memakai provider/Riverpod dengan data
-> dinamis. Scan masih memakai entrypoint backend legacy (`backend/main.py`)
-> melalui `ScanApiService`, sedangkan sisa fitur menuju `/api/v1/...` pada
-> `backend/app`. Penyatuan kedua jalur itu adalah langkah integrasi berikutnya.
-
----
-
-## Struktur Inti Proyek
-
-```
-lib/
-├── main.dart                    # Entry point — ProviderScope + MaterialApp
-│
-├── core/
-│   ├── components/              # Widget reusable (neu_surface, bottom_nav, dll.)
-│   ├── format/                  # Helper format angka & tanggal
-│   ├── network/                 # ApiClient, ApiException, base URL & token provider
-│   └── theme/                   # tokens.dart + app_theme.dart
-│
-├── features/
-│   ├── auth/                    # Onboarding + login (login masih simulasi)
-│   ├── home/
-│   │   ├── data/                # datasource, model, repository
-│   │   └── presentation/        # provider + home_screen
-│   ├── scan/
-│   │   ├── data/services/       # classifier on-device, antrean offline
-│   │   ├── domain/models/       # ScanResult, ScanStep, ScanSeverity
-│   │   └── widgets/             # kamera, input rak, sheet hasil
-│   ├── harvest/
-│   │   ├── data/                # datasource + repository
-│   │   ├── domain/models/
-│   │   └── presentation/providers/
-│   ├── history/                 # data/ domain/ presentation/ widgets/
-│   ├── report/                  # data/ domain/ presentation/ widgets/
-│   └── shell/app_shell.dart     # Scaffold + bottom nav + state per tab
-│
-└── mock/mock_data.dart          # Seed lokal; hanya dipakai datasource
-
-backend/                         # FastAPI + psycopg + Neon (lihat backend/README.md)
-ml-service/                      # TFLite inference + Gradio
-docs/                            # Arsitektur, kontrak API, ERD, desain
-assets/                          # Logo, ikon, model & label TFLite
-test/                            # Widget test per fitur
-```
-
-**Pola per fitur:** `data/` (datasource + repository) → `domain/` (model) →
-`presentation/` (provider + screen). Widget tidak boleh mengimpor `mock/`
-secara langsung.
 
 ---
 
 ## Tech Stack
 
-| Kategori | Teknologi |
-|---|---|
-| Framework | Flutter 3.x (Dart ≥ 3.13.1) |
-| State Management | [flutter_riverpod](https://riverpod.dev/) `^2.6.1` |
-| Navigasi | `Navigator` + `AppShell` (satu `IndexedStack` per tab, scan fullscreen) |
-| Tipografi | [google_fonts](https://pub.dev/packages/google_fonts) `^6.2.1` — Plus Jakarta Sans |
-| Desain | Neumorphic design system berbasis `NeuSurface` |
-| Ikon | Material Icons (bawaan Flutter) |
-| Backend | FastAPI (Python) + psycopg + Neon PostgreSQL |
-| ML Service | TFLite + FastAPI/Gradio (`ml-service/`) |
-| Media | Cloudinary (signed upload dari backend) |
-| Linting | flutter_lints `^6.0.0` |
+| Lapisan | Teknologi |
+| :--- | :--- |
+| **Mobile & Web UI** | Flutter 3.x (Dart), `flutter_riverpod`, `google_fonts` (Plus Jakarta Sans), Neumorphic UI |
+| **AI / Computer Vision** | TensorFlow Lite (`tflite_flutter` on-device), `camera` |
+| **Backend API & Admin** | FastAPI (Python), `psycopg`, JWT Auth, Jinja2/Vanilla JS Admin Dashboard |
+| **Database & Media** | Neon PostgreSQL, Cloudinary (signed upload) |
+| **Testing & QA** | `flutter test`, `integration_test`, Android Espresso, Appium (`UiAutomator2`) + `pytest` |
 
 ---
 
-## Cara Menjalankan
+## Cara Menjalankan Proyek
 
-### Prasyarat
+### 1. Menjalankan Backend FastAPI
 
-- Flutter SDK `>=3.13.1` — [Panduan instalasi](https://docs.flutter.dev/get-started/install)
-- Dart SDK (sudah termasuk dalam Flutter)
-- Android Studio / VS Code dengan ekstensi Flutter
-- Emulator Android / iOS **atau** perangkat fisik
-
-### Langkah
-
-```bash
-# 1. Clone repositori
-git clone https://github.com/IlhamDharm/Tiram-Sehat-APP.git
-cd Tiram-Sehat-APP
-
-# 2. Ambil branch pengembangan
-git checkout Dev
-
-# 3. Install dependensi
-flutter pub get
-
-# 4. Jalankan aplikasi (mode debug)
-flutter run
-
-# 5. Atau jalankan di perangkat/emulator tertentu
-flutter devices          # lihat daftar perangkat
-flutter run -d <device_id>
-```
-
-### Konfigurasi API
-
-Base URL tidak lagi di-hardcode. Default otomatis:
-
-| Target | Default |
-|---|---|
-| Emulator Android | `http://10.0.2.2:8000` |
-| Desktop / iOS Simulator / Web | `http://localhost:8000` |
-
-Untuk HP fisik atau backend lain, gunakan `--dart-define`:
-
-```bash
-flutter run --dart-define=API_BASE_URL=http://192.168.18.8:8000
-```
-
-Token sesi dikelola lewat `authTokenProvider` dan otomatis dipakai `ApiClient`.
-Saat ini layar login masih **simulasi**, sehingga sinkronisasi scan ke backend
-baru berjalan setelah alur autentikasi nyata dihubungkan.
-
-### Menjalankan backend & ML service
-
-```bash
-# Backend FastAPI
+```powershell
 cd backend
 python -m venv .venv
-.venv\Scripts\activate        # Windows
+.venv\Scripts\activate
 pip install -r requirements.txt
-copy .env.example .env        # isi DATABASE_URL, JWT_SECRET, Cloudinary
-python run.py
-
-# ML service (opsional, untuk inferensi server-side)
-cd ml-service
-pip install -r requirements.txt
-python app.py                 # http://localhost:7860
+copy .env.example .env    # Isi DATABASE_URL (Neon), JWT_SECRET, dan Cloudinary
+python run.py             # Server berjalan di http://0.0.0.0:8000
 ```
 
-> Jangan pernah commit `backend/.env`. File tersebut sudah masuk `.gitignore`.
+> **Catatan:** Jangan pernah melakukan commit file `.env` atau `backend/.env` ke repositori.
+
+### 2. Menjalankan Aplikasi Flutter
+
+```powershell
+# Install dependensi
+flutter pub get
+
+# Jalankan di Android (perangkat fisik via USB)
+C:\Android\Sdk\platform-tools\adb.exe reverse tcp:8000 tcp:8000
+flutter run
+
+# Atau preview cepat di Chrome
+flutter run -d chrome
+```
+
+**Konfigurasi URL API default:**
+
+| Target Perangkat | URL Default |
+| :--- | :--- |
+| Android Emulator | `http://10.0.2.2:8000` |
+| HP Fisik (via `adb reverse`) / Web / Desktop | `http://127.0.0.1:8000` atau `http://localhost:8000` |
+| Custom Server / LAN | `flutter run --dart-define=API_BASE_URL=http://<IP_SERVER>:8000` |
 
 ---
 
 ## Build Produksi
 
-```bash
-# Android — APK release
+```powershell
+# Android APK Release
 flutter build apk --release
 
-# Android — App Bundle (direkomendasikan untuk Play Store)
+# Android App Bundle (Play Store)
 flutter build appbundle --release
-
-# Output APK:
-# build/app/outputs/flutter-apk/app-release.apk
 ```
 
-> **Catatan:** Pastikan file `android/key.properties` dan keystore sudah dikonfigurasi sebelum build release untuk distribusi.
+Output APK berada di `build/app/outputs/flutter-apk/app-release.apk`. Pastikan `android/key.properties` dan keystore sudah disiapkan sebelum build rilis.
 
 ---
 
-## Menjalankan Tes
+## Pengujian (Testing & QA)
 
-```bash
-# Jalankan semua unit & widget test
+Proyek ini dilengkapi pengujian unit/widget dan End-to-End (E2E) lintas lapisan:
+
+```powershell
+# Unit & widget test Flutter
 flutter test
-
-# Jalankan file test tertentu
-flutter test test/login_screen_test.dart
-flutter test test/onboarding_screen_test.dart
 ```
+
+Untuk panduan lengkap menjalankan **Espresso**, **Flutter `integration_test`**, **Appium (UiAutomator2)**, serta ekspor laporan ke Excel, lihat:
+- [Panduan Testing E2E](docs/PANDUAN_TESTING_E2E.md)
+- [Rekap Hasil Testing E2E (Excel)](docs/HASIL_TESTING_E2E.xlsx)
+- [Laporan Bug E2E](docs/BUG_REPORT_E2E.md)
 
 ---
 
 ## Alur Git & Branching
 
 | Branch | Fungsi |
-|---|---|
-| `Dev` | Branch pengembangan utama — semua fitur di-merge ke sini |
-| `fazel`, `ilham`, dll. | Branch per-kontributor — dikerjakan lalu PR ke `Dev` |
-| `main` / `master` | *(Jika ada)* Branch produksi stabil |
+| :--- | :--- |
+| `main` | Branch rilis stabil |
+| `Dev` | Branch integrasi pengembangan utama tim |
+| `Ilham`, `Nabil`, `fazel`, dll. | Branch fitur per kontributor |
 
-**Alur kontribusi:**
-```
-Branch pribadi → Commit → Push → Pull Request ke Dev → Review → Merge
+```text
+Branch Kontributor → Commit & Push → Sinkronisasi dengan Dev → Merge / Pull Request ke Dev
 ```
 
 ---
 
-
 ## Tim Pengembang
 
-Proyek ini dikembangkan sebagai bagian dari mata kuliah **Project Based Learning (PBL)**, Program Studi Sarjana Terapan Teknik Informatika — **Politeknik Negeri Malang**, Tahun Akademik 2026/2027.
+Dikembangkan sebagai bagian dari mata kuliah **Project Based Learning (PBL)**, Program Studi Sarjana Terapan Teknik Informatika — **Politeknik Negeri Malang**, Tahun Akademik 2026/2027.
 
 | No. | Nama | NIM |
-|:---:|---|:---:|
+| :---: | :--- | :---: |
 | 1 | Achmad Nabil Afgareza | 244107020001 |
 | 2 | Amin Aziz Sudjud | 244107020079 |
 | 3 | Aryan Zuda Firdaus | 244107020060 |
@@ -284,14 +212,11 @@ Proyek ini dikembangkan sebagai bagian dari mata kuliah **Project Based Learning
 
 ## Konteks Proyek
 
-**TiramSehat** menggunakan **Computer Vision** dengan model CNN/MobileNet yang dikonversi ke **TensorFlow Lite** dan dijalankan secara **on-device** pada smartphone. Pengguna mengambil gambar baglog melalui kamera, lalu sistem melakukan klasifikasi dan menampilkan status **Sehat / Terkontaminasi** beserta confidence score serta rekomendasi mitigasi apabila ditemukan kontaminasi.
-
-- **Target Pengguna:** Petani dan pengelola BUMDes Desa Margomulyo, Kabupaten Banyuwangi
-- **Lokasi Pengujian:** Kumbung budidaya jamur tiram BUMDes Desa Margomulyo
-- **Durasi Pengembangan:** 16 minggu (PBL Semester 5)
+- **Target Pengguna:** Petani dan Pengelola jamur tiram BUMDes Desa Margomulyo, Kabupaten Banyuwangi.
+- **Teknologi Inti:** Deteksi penyakit baglog berbasis *Computer Vision* (CNN/MobileNet → TensorFlow Lite on-device) yang terintegrasi dengan pencatatan panen dan manajemen operasional kumbung.
 
 ---
 
 ## Lisensi
 
-Proyek ini bersifat **privat** dan dikembangkan untuk keperluan akademik dan operasional BUMDes Margomulyo. Dilarang mendistribusikan atau mereplikasi tanpa izin.
+Proyek ini bersifat **privat** dan dikembangkan untuk keperluan akademik serta operasional BUMDes Margomulyo. Dilarang mendistribusikan atau mereplikasi tanpa izin.

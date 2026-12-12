@@ -864,7 +864,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       appBar: immersive
           ? null
           : AppHeader(
-              statusText: user != null ? 'Role: ${user.role.label}' : null,
+              statusText: user?.role.label,
               activeKumbungName: activeKumbungName,
               onKumbungTap: _openKumbungSwitcher,
               kumbungSwitcherKey: _kumbungSwitcherKey,
