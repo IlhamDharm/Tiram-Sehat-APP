@@ -10,9 +10,13 @@ from app.modules.admin import service
 from app.modules.admin.schemas import (
     AdminChangePasswordRequest,
     AdminLoginRequest,
+    CreateFarmerRequest,
     CreateManagerRequest,
+    ResetFarmerPinRequest,
     ResetManagerPinRequest,
+    ToggleFarmerStatusRequest,
     ToggleManagerStatusRequest,
+    UpdateFarmerRequest,
     UpdateManagerRequest,
 )
 
@@ -136,6 +140,13 @@ async def create_manager(
     return success_response(created, status_code=201)
 
 
+@router.get("/managers/options")
+async def list_manager_options(_claims: dict[str, str] = Depends(require_admin)):
+    """Return compact list of Pengelola accounts for selector dropdowns."""
+    items = await service.list_manager_options()
+    return success_response(items)
+
+
 @router.get("/managers/{manager_id}")
 async def get_manager_detail(
     manager_id: str,
@@ -192,3 +203,104 @@ async def delete_manager(
     """Delete a Pengelola account that has no operational records."""
     await service.delete_manager(manager_id)
     return success_response({"message": "Akun pengelola berhasil dihapus"})
+
+
+# ── Petani (Farmer) Endpoints ───────────────────────────────────────────────
+
+
+@router.get("/farmers")
+async def list_farmers(
+    q: str | None = Query(None, max_length=120),
+    status: str = Query("all"),
+    manager_id: str | None = Query(None),
+    sort_by: str = Query("name"),
+    sort_dir: str = Query("asc"),
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    _claims: dict[str, str] = Depends(require_admin),
+):
+    """List Petani (`farmer`) accounts with search, filtering, sorting, and pagination."""
+    data = await service.list_farmers(
+        query=q,
+        status=status,
+        manager_id=manager_id,
+        sort_by=sort_by,
+        sort_dir=sort_dir,
+        limit=limit,
+        offset=offset,
+    )
+    return success_response(data)
+
+
+@router.post("/farmers", status_code=201)
+async def create_farmer(
+    body: CreateFarmerRequest,
+    _claims: dict[str, str] = Depends(require_admin),
+):
+    """Create a new Petani (`farmer`) account."""
+    created = await service.create_farmer(
+        name=body.name,
+        phone=body.phone,
+        pin=body.pin,
+        manager_ids=body.manager_ids,
+    )
+    return success_response(created, status_code=201)
+
+
+@router.get("/farmers/{farmer_uuid}")
+async def get_farmer_detail(
+    farmer_uuid: str,
+    _claims: dict[str, str] = Depends(require_admin),
+):
+    """Get Petani account detail including linked Pengelola and assigned kumbungs."""
+    detail = await service.get_farmer_detail(farmer_uuid)
+    return success_response(detail)
+
+
+@router.patch("/farmers/{farmer_uuid}")
+async def update_farmer(
+    farmer_uuid: str,
+    body: UpdateFarmerRequest,
+    _claims: dict[str, str] = Depends(require_admin),
+):
+    """Update Petani profile, optional PIN, and linked Pengelola."""
+    updated = await service.update_farmer(
+        farmer_uuid=farmer_uuid,
+        name=body.name,
+        phone=body.phone,
+        pin=body.pin,
+        manager_ids=body.manager_ids,
+    )
+    return success_response(updated)
+
+
+@router.post("/farmers/{farmer_uuid}/reset-pin")
+async def reset_farmer_pin(
+    farmer_uuid: str,
+    body: ResetFarmerPinRequest,
+    _claims: dict[str, str] = Depends(require_admin),
+):
+    """Reset Petani PIN and revoke active refresh tokens."""
+    await service.reset_farmer_pin(farmer_uuid, body.new_pin)
+    return success_response({"message": "PIN petani berhasil direset"})
+
+
+@router.patch("/farmers/{farmer_uuid}/status")
+async def toggle_farmer_status(
+    farmer_uuid: str,
+    body: ToggleFarmerStatusRequest,
+    _claims: dict[str, str] = Depends(require_admin),
+):
+    """Activate or deactivate a Petani account."""
+    updated = await service.set_farmer_status(farmer_uuid, body.is_active)
+    return success_response(updated)
+
+
+@router.delete("/farmers/{farmer_uuid}")
+async def delete_farmer(
+    farmer_uuid: str,
+    _claims: dict[str, str] = Depends(require_admin),
+):
+    """Delete a Petani account that has no operational records."""
+    await service.delete_farmer(farmer_uuid)
+    return success_response({"message": "Akun petani berhasil dihapus"})

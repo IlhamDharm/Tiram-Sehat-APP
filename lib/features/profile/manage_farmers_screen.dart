@@ -152,7 +152,6 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
     final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final pinCtrl = TextEditingController(text: '123456');
-    final fidCtrl = TextEditingController();
     final kumbungs = ref.read(currentUserProvider)?.kumbungs ?? const [];
     final selectedKumbungIds = <String>{
       if (kumbungs.isNotEmpty) kumbungs.first.id,
@@ -205,14 +204,6 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
                   ],
                   decoration: const InputDecoration(
                     labelText: 'PIN Awal (4–8 angka)',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: fidCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'ID Petani (Opsional)',
-                    hintText: 'Contoh: P-02',
                   ),
                 ),
                 if (kumbungs.isNotEmpty) ...[
@@ -300,9 +291,6 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
                       'name': name,
                       'phone': phone,
                       'pin': pin,
-                      'farmer_id': ?fidCtrl.text.trim().isNotEmpty
-                          ? fidCtrl.text.trim()
-                          : null,
                       'kumbung_ids': selectedKumbungIds.toList(),
                     },
                   );
@@ -332,7 +320,6 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
     final phoneCtrl = TextEditingController(
       text: farmer.phone == '-' ? '' : farmer.phone,
     );
-    final fidCtrl = TextEditingController(text: farmer.farmerId ?? '');
     final pinCtrl = TextEditingController();
     final kumbungs = ref.read(currentUserProvider)?.kumbungs ?? const [];
     final selectedKumbungIds = farmer.kumbungs.map((k) => k.id).toSet();
@@ -375,13 +362,6 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
                     labelText: 'PIN / Password Baru (opsional)',
                     hintText: 'Kosongkan jika tidak mengubah PIN',
                     counterText: '',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: fidCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'ID Petani (opsional)',
                   ),
                 ),
                 if (kumbungs.isNotEmpty) ...[
@@ -473,9 +453,7 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
                   final body = <String, dynamic>{
                     'name': name,
                     'phone': phone,
-                    'farmer_id': fidCtrl.text.trim().isNotEmpty
-                        ? fidCtrl.text.trim()
-                        : null,
+                    if (farmer.farmerId != null) 'farmer_id': farmer.farmerId,
                     'kumbung_ids': selectedKumbungIds.toList(),
                   };
                   if (pin.isNotEmpty) {

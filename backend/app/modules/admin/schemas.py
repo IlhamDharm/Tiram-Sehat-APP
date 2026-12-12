@@ -46,6 +46,28 @@ class ToggleManagerStatusRequest(BaseModel):
     is_active: bool
 
 
+class CreateFarmerRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    phone: str = Field(..., min_length=8, max_length=24)
+    pin: str = Field(..., min_length=4, max_length=8)
+    manager_ids: list[str] = Field(..., min_length=1)
+
+
+class UpdateFarmerRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    phone: str = Field(..., min_length=8, max_length=24)
+    pin: str | None = Field(None, min_length=4, max_length=8)
+    manager_ids: list[str] | None = None
+
+
+class ResetFarmerPinRequest(BaseModel):
+    new_pin: str = Field(..., min_length=4, max_length=8)
+
+
+class ToggleFarmerStatusRequest(BaseModel):
+    is_active: bool
+
+
 # ── Responses ───────────────────────────────────────────────────────────────
 
 
@@ -99,3 +121,26 @@ class ManagerFarmerBrief(BaseModel):
 class ManagerDetailOut(ManagerListItemOut):
     kumbungs: list[ManagerKumbungBrief] = []
     farmers: list[ManagerFarmerBrief] = []
+
+
+class FarmerManagerBrief(BaseModel):
+    id: str
+    name: str
+    phone: str | None = None
+    status: str = "active"
+
+
+class FarmerListItemOut(BaseModel):
+    id: str
+    name: str
+    phone: str | None = None
+    is_active: bool = True
+    manager_names: list[str] = []
+    managers: list[FarmerManagerBrief] = []
+    kumbung_count: int = 0
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class FarmerDetailOut(FarmerListItemOut):
+    kumbungs: list[ManagerKumbungBrief] = []

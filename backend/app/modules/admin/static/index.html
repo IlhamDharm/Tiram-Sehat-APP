@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TiramSehat — Admin Dashboard</title>
 <link rel="icon" type="image/png" href="/admin/assets/logo.png?v=2">
-<link rel="stylesheet" href="/admin/assets/admin.css?v=4">
+<link rel="stylesheet" href="/admin/assets/admin.css?v=9">
 </head>
 <body>
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
@@ -14,7 +14,7 @@
 <section class="card auth-card">
 <img src="/admin/assets/logo.png?v=2" alt="Logo TiramSehat" class="brand-logo" width="92" height="92">
 <h1>Administrator TiramSehat</h1>
-<p class="muted">Masuk untuk mengelola akun Pengelola dan operasional sistem.</p>
+<p class="muted">Masuk untuk mengelola akun Pengelola, Petani, dan operasional sistem.</p>
 <div id="loginError" class="alert alert-danger hidden" role="alert"></div>
 <form id="loginForm" class="stack">
 <label class="field"><span>Email atau No. WhatsApp</span><input id="loginId" type="text" autocomplete="username" required placeholder="admin@tiramsehat.id / 08..."></label>
@@ -46,14 +46,19 @@
 <article class="card stat-card"><span class="stat-label">Petani Terdaftar</span><strong id="stFarmer" class="stat-value">-</strong></article>
 </section>
 
-<section class="card">
+<div class="tab-bar" role="tablist" aria-label="Kelola Akun">
+<button id="tabMgr" type="button" role="tab" aria-selected="true" class="tab-btn is-active" data-tab="mgr">Akun Pengelola</button>
+<button id="tabFrm" type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="frm">Data Petani</button>
+</div>
+
+<section id="mgrSection" class="card">
 <div class="toolbar">
 <div><h2>Daftar Akun Pengelola</h2><p class="muted text-sm">Akun pengelola yang dapat mengelola kumbung dan petani di aplikasi.</p></div>
 <button id="btnAdd" type="button" class="btn btn-primary">+ Tambah Pengelola</button>
 </div>
 <div class="filters">
 <input id="qInput" type="search" class="input-search" placeholder="Cari nama, no. WhatsApp, atau email...">
-<select id="statusSel" class="input-select" aria-label="Filter status">
+<select id="statusSel" class="input-select" aria-label="Filter status pengelola">
 <option value="all">Semua Status</option>
 <option value="active">Aktif</option>
 <option value="inactive">Nonaktif</option>
@@ -67,10 +72,39 @@
 </div>
 <div class="pagination">
 <span id="pageInfo" class="muted text-sm">0 data</span>
-<div class="row-gap">
-<button id="btnPrev" type="button" class="btn btn-ghost btn-sm" disabled>Sebelumnya</button>
-<button id="btnNext" type="button" class="btn btn-ghost btn-sm" disabled>Berikutnya</button>
+<div class="row-gap"><button id="btnPrev" type="button" class="btn btn-ghost btn-sm" disabled>Sebelumnya</button><button id="btnNext" type="button" class="btn btn-ghost btn-sm" disabled>Berikutnya</button></div>
 </div>
+</section>
+
+<section id="frmSection" class="card hidden">
+<div class="toolbar">
+<div><h2>Daftar Akun Petani</h2><p class="muted text-sm">Kelola data petani, pengelola pembina, nomor HP, dan PIN login.</p></div>
+<button id="btnAddFrm" type="button" class="btn btn-primary">+ Tambah Petani</button>
+</div>
+<div class="filters">
+<input id="fQInput" type="search" class="input-search" placeholder="Cari nama petani, nama pengelola, atau no. HP...">
+<select id="fMgrSel" class="input-select" aria-label="Filter pengelola"><option value="">Semua Pengelola</option></select>
+<select id="fStatusSel" class="input-select" aria-label="Filter status petani">
+<option value="all">Semua Status</option>
+<option value="active">Aktif</option>
+<option value="inactive">Nonaktif</option>
+</select>
+</div>
+<div class="table-wrap">
+<table class="table">
+<thead><tr>
+<th><button type="button" class="th-sort" data-fsort="name">Nama Petani<span class="sort-ind" data-ind="name"> ▲</span></button></th>
+<th>Nama Pengelola</th>
+<th><button type="button" class="th-sort" data-fsort="phone">No. HP<span class="sort-ind" data-ind="phone"></span></button></th>
+<th>Status</th>
+<th class="text-right">Aksi</th>
+</tr></thead>
+<tbody id="frmBody"><tr><td colspan="5" class="empty-cell">Memuat data...</td></tr></tbody>
+</table>
+</div>
+<div class="pagination">
+<span id="fPageInfo" class="muted text-sm">0 data</span>
+<div class="row-gap"><button id="fBtnPrev" type="button" class="btn btn-ghost btn-sm" disabled>Sebelumnya</button><button id="fBtnNext" type="button" class="btn btn-ghost btn-sm" disabled>Berikutnya</button></div>
 </div>
 </section>
 </main>
@@ -82,13 +116,7 @@
 <label class="field"><span>Nama Lengkap *</span><input id="cName" type="text" required minlength="2" maxlength="120" placeholder="Ahmad Budiman"></label>
 <label class="field"><span>No. WhatsApp *</span><input id="cPhone" type="tel" required minlength="8" maxlength="24" placeholder="081234567890"></label>
 <label class="field"><span>Email (Opsional)</span><input id="cEmail" type="email" maxlength="160" placeholder="pengelola@tiramsehat.id"></label>
-<div class="field">
-<span>PIN Awal (4–8 digit angka) *</span>
-<div class="row-gap">
-<input id="cPin" type="text" inputmode="numeric" pattern="[0-9]{4,8}" required minlength="4" maxlength="8" placeholder="6 digit angka">
-<button id="btnGenCreatePin" type="button" class="btn btn-outline btn-sm">Acak PIN</button>
-</div>
-</div>
+<div class="field"><span>PIN Awal (4–8 digit angka) *</span><div class="row-gap"><input id="cPin" type="text" inputmode="numeric" pattern="[0-9]{4,8}" required minlength="4" maxlength="8" placeholder="6 digit angka"><button id="btnGenCreatePin" type="button" class="btn btn-outline btn-sm">Acak PIN</button></div></div>
 <label class="check-row"><input id="cWithK" type="checkbox"><span>Sekaligus buat Kumbung awal</span></label>
 <div id="cKFields" class="inset-box stack hidden">
 <label class="field"><span>Kode Kumbung *</span><input id="cKCode" type="text" maxlength="24" placeholder="K-01"></label>
@@ -99,9 +127,21 @@
 </form>
 </dialog>
 
+<dialog id="frmDlg" class="modal">
+<form id="frmForm" class="modal-card stack">
+<div class="modal-head"><h3 id="fmTitle">Tambah Akun Petani</h3><button type="button" class="btn-icon" data-close="frmDlg" aria-label="Tutup">&times;</button></div>
+<input id="fmId" type="hidden">
+<label class="field"><span>Nama Petani *</span><input id="fmName" type="text" required minlength="2" maxlength="120" placeholder="Slamet Riyadi"></label>
+<label class="field"><span>No. HP / WhatsApp *</span><input id="fmPhone" type="tel" required minlength="8" maxlength="24" placeholder="081234567890"></label>
+<div class="field"><span id="fmPinLbl">PIN Awal (4–8 digit angka) *</span><div class="row-gap"><input id="fmPin" type="text" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" placeholder="6 digit angka"><button id="btnGenFmPin" type="button" class="btn btn-outline btn-sm">Acak PIN</button></div></div>
+<div class="field"><span id="fmMgrLbl">Pengelola Pembina *</span><input id="fmMgrSearch" type="search" placeholder="Cari nama atau no. HP pengelola..."><div id="fmMgrList" class="check-list"></div></div>
+<div class="modal-foot"><button type="button" class="btn btn-ghost" data-close="frmDlg">Batal</button><button id="fmSub" type="submit" class="btn btn-primary">Simpan</button></div>
+</form>
+</dialog>
+
 <dialog id="credDlg" class="modal">
 <div class="modal-card stack">
-<div class="modal-head"><h3 id="credTitle">Kredensial Pengelola</h3><button type="button" class="btn-icon" data-close="credDlg" aria-label="Tutup">&times;</button></div>
+<div class="modal-head"><h3 id="credTitle">Kredensial Akun</h3><button type="button" class="btn-icon" data-close="credDlg" aria-label="Tutup">&times;</button></div>
 <p class="muted text-sm">Simpan dan bagikan kredensial ini untuk login di aplikasi Flutter.</p>
 <pre id="credText" class="cred-box"></pre>
 <div class="modal-foot"><button id="btnCopy" type="button" class="btn btn-primary">Salin</button><button type="button" class="btn btn-ghost" data-close="credDlg">Tutup</button></div>
@@ -121,27 +161,22 @@
 
 <dialog id="pinDlg" class="modal">
 <form id="pinForm" class="modal-card stack">
-<div class="modal-head"><h3>Reset PIN Pengelola</h3><button type="button" class="btn-icon" data-close="pinDlg" aria-label="Tutup">&times;</button></div>
+<div class="modal-head"><h3 id="rTitle">Reset PIN</h3><button type="button" class="btn-icon" data-close="pinDlg" aria-label="Tutup">&times;</button></div>
 <input id="rId" type="hidden">
+<input id="rType" type="hidden" value="manager">
 <p id="rTarget" class="muted text-sm"></p>
-<div class="alert alert-warn text-sm">Reset PIN otomatis menghentikan sesi login aktif Pengelola ini.</div>
-<div class="field">
-<span>PIN Baru (4–8 digit angka) *</span>
-<div class="row-gap">
-<input id="rPin" type="text" inputmode="numeric" pattern="[0-9]{4,8}" required minlength="4" maxlength="8" placeholder="6 digit angka">
-<button id="btnGenResetPin" type="button" class="btn btn-outline btn-sm">Acak PIN</button>
-</div>
-</div>
+<div id="rWarn" class="alert alert-warn text-sm">Reset PIN otomatis menghentikan sesi login aktif akun ini.</div>
+<div class="field"><span>PIN Baru (4–8 digit angka) *</span><div class="row-gap"><input id="rPin" type="text" inputmode="numeric" pattern="[0-9]{4,8}" required minlength="4" maxlength="8" placeholder="6 digit angka"><button id="btnGenResetPin" type="button" class="btn btn-outline btn-sm">Acak PIN</button></div></div>
 <div class="modal-foot"><button type="button" class="btn btn-ghost" data-close="pinDlg">Batal</button><button id="rSub" type="submit" class="btn btn-primary">Reset PIN</button></div>
 </form>
 </dialog>
 
 <dialog id="detailDlg" class="modal modal-wide">
 <div class="modal-card stack">
-<div class="modal-head"><h3>Detail Pengelola</h3><button type="button" class="btn-icon" data-close="detailDlg" aria-label="Tutup">&times;</button></div>
+<div class="modal-head"><h3 id="dTitle">Detail Akun</h3><button type="button" class="btn-icon" data-close="detailDlg" aria-label="Tutup">&times;</button></div>
 <div id="dProf" class="inset-box stack-sm"></div>
-<div class="stack-sm"><strong class="text-sm">Kumbung Dikelola</strong><ul id="dKumbungs" class="simple-list"></ul></div>
-<div class="stack-sm"><strong class="text-sm">Petani Binaan (Read-only)</strong><ul id="dFarmers" class="simple-list"></ul></div>
+<div class="stack-sm"><strong id="dSec1Title" class="text-sm">Kumbung Dikelola</strong><ul id="dKumbungs" class="simple-list"></ul></div>
+<div class="stack-sm"><strong id="dSec2Title" class="text-sm">Petani Binaan (Read-only)</strong><ul id="dFarmers" class="simple-list"></ul></div>
 <div class="modal-foot"><button type="button" class="btn btn-ghost" data-close="detailDlg">Tutup</button></div>
 </div>
 </dialog>
@@ -164,6 +199,6 @@
 </div>
 </dialog>
 
-<script src="/admin/assets/admin.js?v=2" defer></script>
+<script src="/admin/assets/admin.js?v=7" defer></script>
 </body>
 </html>
