@@ -9,7 +9,7 @@ class ApiException implements Exception {
   factory ApiException.from(ApiError? error) {
     return ApiException(
       code: error?.code ?? 'unknown',
-      message: error?.message ?? 'Unknown error occurred',
+      message: error?.message ?? 'Terjadi kesalahan yang tidak diketahui.',
     );
   }
 

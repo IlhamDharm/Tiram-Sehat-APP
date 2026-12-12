@@ -364,7 +364,7 @@ class _LocationForm extends StatelessWidget {
                 Text(
                   previewCode != null
                       ? 'Kode Lokasi: $previewCode'
-                      : 'Contoh format: $activeKumbungNumber-2-A-4',
+                      : 'Contoh format: 2-A-4',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12,
                     fontWeight: previewCode != null

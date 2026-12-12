@@ -194,9 +194,9 @@ class _Handle extends StatelessWidget {
   });
 
   String get _hintText => switch (snap) {
-        BottomSheetSnap.collapsed => '⌃ TARIK KE ATAS UNTUK HASIL SCAN',
-        BottomSheetSnap.peek => '⌃ TARIK KE ATAS · ⌄ GESER KE BAWAH',
-        BottomSheetSnap.expanded => '⌄ TARIK KE BAWAH UNTUK PERKECIL',
+        BottomSheetSnap.collapsed => '',
+        BottomSheetSnap.peek => '',
+        BottomSheetSnap.expanded => '',
       };
 
   @override

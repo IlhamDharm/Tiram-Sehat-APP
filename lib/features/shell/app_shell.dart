@@ -112,7 +112,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           children: [
             Text(
               user.role.isPengelola
-                  ? 'Kelola & Pilih Kumbung'
+                  ? 'Kelola dan Pilih Kumbung'
                   : 'Pindah Kumbung (${user.role.label})',
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 18,
@@ -386,7 +386,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       } catch (_) {
                         setDialogState(() {
                           isSubmitting = false;
-                          dialogErr = 'Gagal menghubungi server.';
+                          dialogErr = 'Tidak dapat terhubung ke server.';
                         });
                       }
                     },
@@ -579,7 +579,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       } catch (_) {
                         setDialogState(() {
                           isSubmitting = false;
-                          dialogErr = 'Gagal menghubungi server.';
+                          dialogErr = 'Tidak dapat terhubung ke server.';
                         });
                       }
                     },
@@ -676,7 +676,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           ..showSnackBar(
             const SnackBar(
               backgroundColor: AppColors.danger600,
-              content: Text('Gagal menghubungi server saat menghapus kumbung.'),
+              content: Text('Tidak dapat terhubung ke server saat menghapus kumbung.'),
             ),
           );
         return;

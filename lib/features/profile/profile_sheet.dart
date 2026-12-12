@@ -385,7 +385,7 @@ Future<void> _openChangePinDialog(BuildContext context, WidgetRef ref) async {
                 if (ctx.mounted) Navigator.of(ctx).pop(true);
               } catch (_) {
                 setDialogState(
-                  () => errorMsg = 'Gagal menghubungi server. Coba lagi nanti.',
+                  () => errorMsg = 'Tidak dapat terhubung ke server. Coba lagi nanti.',
                 );
               }
             },

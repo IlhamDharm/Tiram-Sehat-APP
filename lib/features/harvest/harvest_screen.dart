@@ -226,16 +226,7 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '● BUKU PENCATATAN HARIAN',
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.04 * 12,
-              color: AppColors.textMuted,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.s1),
+
           Text(
             isReadOnlyPetani ? 'Riwayat Panen & Kas' : 'Catat Hasil Panen',
             style: GoogleFonts.plusJakartaSans(
@@ -297,7 +288,7 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Anda masuk sebagai Petani (Hanya Lihat). Pencatatan panen dikelola oleh Pengelola.',
+                      'Anda masuk sebagai Petani (Mode Lihat Saja). Pencatatan panen dikelola oleh Pengelola.',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,

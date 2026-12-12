@@ -534,7 +534,7 @@ class _LoginScreenState extends State<LoginScreen>
                               _buildInputField(
                                 controller: _pinController,
                                 prefixIcon: Icons.lock_outline_rounded,
-                                hintText: 'Ketik 4–6 angka PIN',
+                                hintText: 'Ketik 4–8 angka PIN',
                                 obscureText: _isObscurePin,
                                 keyboardType: TextInputType.number,
                                 textInputAction: TextInputAction.done,
@@ -583,7 +583,7 @@ class _LoginScreenState extends State<LoginScreen>
                                         ),
                                         const SizedBox(width: 4),
                                         Text(
-                                          'Lupa PIN?',
+                                          'Lupa PIN Masuk?',
                                           style: GoogleFonts.plusJakartaSans(
                                             fontSize: 13,
                                             fontWeight: FontWeight.w600,

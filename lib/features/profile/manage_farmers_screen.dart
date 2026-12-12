@@ -312,7 +312,7 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
                   }
                   if (ctx.mounted) Navigator.of(ctx).pop(true);
                 } catch (_) {
-                  setDialogState(() => dialogErr = 'Gagal menghubungi server.');
+                  setDialogState(() => dialogErr = 'Tidak dapat terhubung ke server.');
                 }
               },
               child: const Text('Simpan'),
@@ -491,7 +491,7 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
                   }
                   if (ctx.mounted) Navigator.of(ctx).pop(true);
                 } catch (_) {
-                  setDialogState(() => dialogErr = 'Gagal menghubungi server.');
+                  setDialogState(() => dialogErr = 'Tidak dapat terhubung ke server.');
                 }
               },
               child: const Text('Simpan Perubahan'),

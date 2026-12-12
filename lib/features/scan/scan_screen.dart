@@ -522,7 +522,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
               Expanded(
                 child: Text(
                   isCloudSaved
-                      ? 'Hasil scan disimpan ke Neon DB & Cloudinary (img_jamur)'
+                      ? 'Hasil scan disimpan ke server.'
                       : 'Mode offline â€” hasil scan tersimpan di riwayat lokal',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 13,

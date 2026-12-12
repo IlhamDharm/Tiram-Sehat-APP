@@ -417,7 +417,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           _buildInputField(
             controller: _pinController,
             prefixIcon: Icons.lock_outline_rounded,
-            hintText: '4–6 angka PIN',
+            hintText: '4–8 angka PIN',
             obscureText: _isObscurePin,
             keyboardType: TextInputType.number,
             textInputAction: TextInputAction.next,
