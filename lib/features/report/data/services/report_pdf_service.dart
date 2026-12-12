@@ -7,6 +7,32 @@ import '../../../../core/format/format_helper.dart';
 import '../../../harvest/domain/models/harvest_entry.dart';
 import '../../presentation/providers/report_provider.dart';
 
+class KumbungPdfRecap {
+  final String kumbungName;
+  final String kumbungCode;
+  final List<HarvestEntry> entries;
+  final double totalKg;
+  final int totalIncome;
+
+  const KumbungPdfRecap({
+    required this.kumbungName,
+    required this.kumbungCode,
+    required this.entries,
+    required this.totalKg,
+    required this.totalIncome,
+  });
+}
+
+class PdfHarvestRow {
+  final String kumbungLabel;
+  final HarvestEntry entry;
+
+  const PdfHarvestRow({
+    required this.kumbungLabel,
+    required this.entry,
+  });
+}
+
 class ReportPdfService {
   /// Warna tema dokumen PDF (selaras dengan identitas TiramSehat)
   static final _primaryColor = PdfColor.fromHex('#1B4332');
@@ -15,11 +41,20 @@ class ReportPdfService {
   static final _lightBgColor = PdfColor.fromHex('#F4FBF7');
   static final _borderGrey = PdfColor.fromHex('#D8E2DC');
 
-  /// Menghasilkan file PDF untuk Rekap Mingguan
-  static Future<Uint8List> generateWeeklyReportPdf({
-    required WeeklyReportSummary weekly,
-    String farmerName = 'Budi Santoso',
-    String kumbungName = 'Kumbung Blok A',
+  /// Menghasilkan dokumen PDF resmi untuk laporan Mingguan, Bulanan, atau Tahunan
+  /// dengan dukungan mode per-kumbung maupun rekap gabungan semua kumbung.
+  static Future<Uint8List> generateReportPdf({
+    required String reportTitle,
+    required String periode,
+    required String deltaText,
+    required double totalKg,
+    required int totalIncome,
+    required double avgPrice,
+    required String managerName,
+    required String kumbungLabel,
+    required List<PdfHarvestRow> rows,
+    List<KumbungPdfRecap>? kumbungRecaps,
+    bool showKumbungColumn = false,
   }) async {
     final pdf = pw.Document();
 
@@ -32,6 +67,8 @@ class ReportPdfService {
       bold: fontBold,
     );
 
+    final hasRecapTable = kumbungRecaps != null && kumbungRecaps.isNotEmpty;
+
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
@@ -39,22 +76,40 @@ class ReportPdfService {
         theme: baseTheme,
         build: (pw.Context context) {
           return [
-            _buildHeader(fontBold, fontSemiBold, 'REKAPITULASI PANEN & KAS PEKANAN'),
+            _buildHeader(fontBold, fontSemiBold, reportTitle),
             pw.SizedBox(height: 12),
             _buildMetaInfo(
               fontBold: fontBold,
-              periode: weekly.periodLabel,
-              farmerName: farmerName,
-              kumbungName: kumbungName,
+              periode: periode,
+              farmerName: managerName,
+              kumbungName: kumbungLabel,
             ),
             pw.SizedBox(height: 16),
             _buildSummaryCards(
               fontBold: fontBold,
-              totalKg: weekly.totalKg,
-              totalIncome: weekly.totalIncome,
-              avgPrice: weekly.avgPrice,
-              deltaText: '${weekly.deltaKgText} (${weekly.deltaPctText}) vs pekan lalu',
+              totalKg: totalKg,
+              totalIncome: totalIncome,
+              avgPrice: avgPrice,
+              deltaText: deltaText,
             ),
+            if (hasRecapTable) ...[
+              pw.SizedBox(height: 20),
+              pw.Text(
+                'REKAPITULASI PENDAPATAN PER KUMBUNG',
+                style: pw.TextStyle(
+                  fontSize: 11,
+                  fontWeight: pw.FontWeight.bold,
+                  color: _primaryColor,
+                ),
+              ),
+              pw.SizedBox(height: 6),
+              _buildKumbungRecapTable(
+                fontBold: fontBold,
+                recaps: kumbungRecaps,
+                grandTotalKg: totalKg,
+                grandTotalIncome: totalIncome,
+              ),
+            ],
             pw.SizedBox(height: 20),
             pw.Text(
               'RINCIAN TRANSAKSI PANEN & PENJUALAN',
@@ -67,12 +122,13 @@ class ReportPdfService {
             pw.SizedBox(height: 6),
             _buildHarvestTable(
               fontBold: fontBold,
-              entries: weekly.entries,
-              totalKg: weekly.totalKg,
-              totalIncome: weekly.totalIncome,
+              rows: rows,
+              totalKg: totalKg,
+              totalIncome: totalIncome,
+              showKumbungColumn: showKumbungColumn,
             ),
             pw.SizedBox(height: 30),
-            _buildSignatureSection(fontBold, farmerName),
+            _buildSignatureSection(fontBold, managerName),
           ];
         },
         footer: (pw.Context context) {
@@ -91,81 +147,47 @@ class ReportPdfService {
     return pdf.save();
   }
 
+  /// Menghasilkan file PDF untuk Rekap Mingguan
+  static Future<Uint8List> generateWeeklyReportPdf({
+    required WeeklyReportSummary weekly,
+    String farmerName = 'Pengelola Kumbung',
+    String kumbungName = 'Kumbung Aktif',
+  }) {
+    return generateReportPdf(
+      reportTitle: 'REKAPITULASI PANEN & KAS PEKANAN',
+      periode: weekly.periodLabel,
+      deltaText: '${weekly.deltaKgText} (${weekly.deltaPctText}) vs pekan lalu',
+      totalKg: weekly.totalKg,
+      totalIncome: weekly.totalIncome,
+      avgPrice: weekly.avgPrice,
+      managerName: farmerName,
+      kumbungLabel: kumbungName,
+      rows: weekly.entries
+          .map((e) => PdfHarvestRow(kumbungLabel: kumbungName, entry: e))
+          .toList(),
+    );
+  }
+
   /// Menghasilkan file PDF untuk Rekap Bulanan
   static Future<Uint8List> generateMonthlyReportPdf({
     required MonthlyReportSummary monthly,
     required List<HarvestEntry> entries,
-    String farmerName = 'Budi Santoso',
-    String kumbungName = 'Kumbung Blok A',
-  }) async {
-    final pdf = pw.Document();
-
-    final fontRegular = await PdfGoogleFonts.plusJakartaSansRegular();
-    final fontBold = await PdfGoogleFonts.plusJakartaSansBold();
-    final fontSemiBold = await PdfGoogleFonts.plusJakartaSansSemiBold();
-
-    final baseTheme = pw.ThemeData.withFont(
-      base: fontRegular,
-      bold: fontBold,
+    String farmerName = 'Pengelola Kumbung',
+    String kumbungName = 'Kumbung Aktif',
+  }) {
+    return generateReportPdf(
+      reportTitle: 'REKAPITULASI PANEN & KAS BULANAN',
+      periode: '${monthly.monthName} ${monthly.year}',
+      deltaText: '${monthly.deltaKgText} (${monthly.deltaPctText}) vs bulan lalu',
+      totalKg: monthly.totalKg,
+      totalIncome: monthly.totalIncome,
+      avgPrice: monthly.avgPrice,
+      managerName: farmerName,
+      kumbungLabel: kumbungName,
+      rows: entries
+          .map((e) => PdfHarvestRow(kumbungLabel: kumbungName, entry: e))
+          .toList(),
     );
-
-    pdf.addPage(
-      pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(32),
-        theme: baseTheme,
-        build: (pw.Context context) {
-          return [
-            _buildHeader(fontBold, fontSemiBold, 'REKAPITULASI PANEN & KAS BULANAN'),
-            pw.SizedBox(height: 12),
-            _buildMetaInfo(
-              fontBold: fontBold,
-              periode: '${monthly.monthName} ${monthly.year}',
-              farmerName: farmerName,
-              kumbungName: kumbungName,
-            ),
-            pw.SizedBox(height: 16),
-            _buildSummaryCards(
-              fontBold: fontBold,
-              totalKg: monthly.totalKg,
-              totalIncome: monthly.totalIncome,
-              avgPrice: monthly.avgPrice,
-              deltaText: '${monthly.deltaKgText} (${monthly.deltaPctText}) vs bulan lalu',
-            ),
-            pw.SizedBox(height: 20),
-            pw.Text(
-              'RINCIAN HASIL PANEN BULAN INI',
-              style: pw.TextStyle(
-                fontSize: 11,
-                fontWeight: pw.FontWeight.bold,
-                color: _primaryColor,
-              ),
-            ),
-            pw.SizedBox(height: 6),
-            _buildHarvestTable(
-              fontBold: fontBold,
-              entries: entries,
-              totalKg: monthly.totalKg,
-              totalIncome: monthly.totalIncome,
-            ),
-            pw.SizedBox(height: 30),
-            _buildSignatureSection(fontBold, farmerName),
-          ];
-        },
-        footer: (pw.Context context) {
-          return pw.Container(
-            alignment: pw.Alignment.centerRight,
-            margin: const pw.EdgeInsets.only(top: 10),
-            child: pw.Text(
-              'Halaman ${context.pageNumber} dari ${context.pagesCount} | Dicetak otomatis melalui Aplikasi TiramSehat',
-              style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
-            ),
-          );
-        },
-      ),
-    );
-
-    return pdf.save();
   }
 
   /// Membagikan atau menyimpan dokumen PDF langsung ke penyimpanan perangkat / WhatsApp
@@ -209,11 +231,6 @@ class ReportPdfService {
                     fontSize: 10,
                     color: _secondaryColor,
                   ),
-                ),
-                pw.SizedBox(height: 2),
-                pw.Text(
-                  'Jl. Raya Margomulyo No. 45, Bojonegoro, Jawa Timur',
-                  style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
                 ),
               ],
             ),
@@ -325,7 +342,7 @@ class ReportPdfService {
           fontBold: fontBold,
           label: 'RATA-RATA HARGA',
           value: '${FormatHelper.rupiah(avgPrice.round())} /Kg',
-          subtext: 'Harga Rata-rata Pasar',
+          subtext: 'Rata-rata Harga Jual',
         ),
       ],
     );
@@ -373,13 +390,90 @@ class ReportPdfService {
     );
   }
 
+  static pw.Widget _buildKumbungRecapTable({
+    required pw.Font fontBold,
+    required List<KumbungPdfRecap> recaps,
+    required double grandTotalKg,
+    required int grandTotalIncome,
+  }) {
+    final headers = ['No', 'Nama Kumbung', 'Kode', 'Total Panen', 'Total Kas', 'Kontribusi'];
+
+    return pw.Table(
+      border: pw.TableBorder.all(color: _borderGrey, width: 0.6),
+      columnWidths: {
+        0: const pw.FixedColumnWidth(26),
+        1: const pw.FlexColumnWidth(2.4),
+        2: const pw.FixedColumnWidth(46),
+        3: const pw.FlexColumnWidth(1.3),
+        4: const pw.FlexColumnWidth(1.6),
+        5: const pw.FixedColumnWidth(62),
+      },
+      children: [
+        pw.TableRow(
+          decoration: pw.BoxDecoration(color: _secondaryColor),
+          children: headers.map((h) {
+            final isLeft = h == 'Nama Kumbung';
+            final isCenter = h == 'No' || h == 'Kode';
+            return pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+              child: pw.Text(
+                h,
+                textAlign: isLeft
+                    ? pw.TextAlign.left
+                    : (isCenter ? pw.TextAlign.center : pw.TextAlign.right),
+                style: pw.TextStyle(
+                  font: fontBold,
+                  fontSize: 8.5,
+                  color: PdfColors.white,
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        ...recaps.asMap().entries.map((item) {
+          final index = item.key + 1;
+          final r = item.value;
+          final isEven = item.key % 2 == 0;
+          final pct = grandTotalIncome > 0
+              ? (r.totalIncome / grandTotalIncome * 100)
+              : 0.0;
+          return pw.TableRow(
+            decoration: pw.BoxDecoration(
+              color: isEven ? PdfColors.white : _lightBgColor,
+            ),
+            children: [
+              _cell('$index', align: pw.TextAlign.center),
+              _cell(r.kumbungName, fontBold: fontBold),
+              _cell(r.kumbungCode, align: pw.TextAlign.center),
+              _cell(FormatHelper.kg(r.totalKg), align: pw.TextAlign.right),
+              _cell(FormatHelper.rupiah(r.totalIncome), fontBold: fontBold, align: pw.TextAlign.right),
+              _cell('${pct.toStringAsFixed(1)}%', align: pw.TextAlign.right),
+            ],
+          );
+        }),
+        pw.TableRow(
+          decoration: pw.BoxDecoration(color: PdfColors.grey200),
+          children: [
+            _cell(''),
+            _cell('TOTAL SEMUA KUMBUNG', fontBold: fontBold),
+            _cell('-'),
+            _cell(FormatHelper.kg(grandTotalKg), fontBold: fontBold, align: pw.TextAlign.right),
+            _cell(FormatHelper.rupiah(grandTotalIncome), fontBold: fontBold, align: pw.TextAlign.right),
+            _cell('100%', fontBold: fontBold, align: pw.TextAlign.right),
+          ],
+        ),
+      ],
+    );
+  }
+
   static pw.Widget _buildHarvestTable({
     required pw.Font fontBold,
-    required List<HarvestEntry> entries,
+    required List<PdfHarvestRow> rows,
     required double totalKg,
     required int totalIncome,
+    bool showKumbungColumn = false,
   }) {
-    if (entries.isEmpty) {
+    if (rows.isEmpty) {
       return pw.Container(
         padding: const pw.EdgeInsets.all(20),
         alignment: pw.Alignment.center,
@@ -394,18 +488,32 @@ class ReportPdfService {
       );
     }
 
-    final headers = ['No', 'Waktu Petik', 'Bobot (Kg)', 'Harga /Kg', 'Total Kas', 'Catatan'];
+    final headers = showKumbungColumn
+        ? ['No', 'Kumbung', 'Waktu Petik', 'Bobot (Kg)', 'Harga /Kg', 'Total Kas', 'Catatan']
+        : ['No', 'Waktu Petik', 'Bobot (Kg)', 'Harga /Kg', 'Total Kas', 'Catatan'];
+
+    final columnWidths = showKumbungColumn
+        ? <int, pw.TableColumnWidth>{
+            0: const pw.FixedColumnWidth(24),
+            1: const pw.FlexColumnWidth(1.5),
+            2: const pw.FlexColumnWidth(1.9),
+            3: const pw.FlexColumnWidth(1.1),
+            4: const pw.FlexColumnWidth(1.3),
+            5: const pw.FlexColumnWidth(1.5),
+            6: const pw.FlexColumnWidth(1.6),
+          }
+        : <int, pw.TableColumnWidth>{
+            0: const pw.FixedColumnWidth(28),
+            1: const pw.FlexColumnWidth(2.2),
+            2: const pw.FlexColumnWidth(1.2),
+            3: const pw.FlexColumnWidth(1.4),
+            4: const pw.FlexColumnWidth(1.6),
+            5: const pw.FlexColumnWidth(2.0),
+          };
 
     return pw.Table(
       border: pw.TableBorder.all(color: _borderGrey, width: 0.6),
-      columnWidths: {
-        0: const pw.FixedColumnWidth(28),
-        1: const pw.FlexColumnWidth(2.2),
-        2: const pw.FlexColumnWidth(1.2),
-        3: const pw.FlexColumnWidth(1.4),
-        4: const pw.FlexColumnWidth(1.6),
-        5: const pw.FlexColumnWidth(2.0),
-      },
+      columnWidths: columnWidths,
       children: [
         // Header
         pw.TableRow(
@@ -415,7 +523,7 @@ class ReportPdfService {
               padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 4),
               child: pw.Text(
                 h,
-                textAlign: (h == 'No' || h == 'Waktu Petik' || h == 'Catatan')
+                textAlign: (h == 'No' || h == 'Kumbung' || h == 'Waktu Petik' || h == 'Catatan')
                     ? pw.TextAlign.left
                     : pw.TextAlign.right,
                 style: pw.TextStyle(
@@ -428,16 +536,18 @@ class ReportPdfService {
           }).toList(),
         ),
         // Data Rows
-        ...entries.asMap().entries.map((item) {
+        ...rows.asMap().entries.map((item) {
           final index = item.key + 1;
-          final entry = item.value;
+          final row = item.value;
+          final entry = row.entry;
           final isEven = item.key % 2 == 0;
           return pw.TableRow(
             decoration: pw.BoxDecoration(
               color: isEven ? PdfColors.white : _lightBgColor,
             ),
             children: [
-              _cell('${index}', align: pw.TextAlign.center),
+              _cell('$index', align: pw.TextAlign.center),
+              if (showKumbungColumn) _cell(row.kumbungLabel),
               _cell(entry.date),
               _cell(FormatHelper.kg(entry.weightKg), align: pw.TextAlign.right),
               _cell(FormatHelper.rupiah(entry.pricePerKg), align: pw.TextAlign.right),
@@ -451,6 +561,7 @@ class ReportPdfService {
           decoration: pw.BoxDecoration(color: PdfColors.grey200),
           children: [
             _cell(''),
+            if (showKumbungColumn) _cell(''),
             _cell('TOTAL AKUMULASI', fontBold: fontBold),
             _cell(FormatHelper.kg(totalKg), fontBold: fontBold, align: pw.TextAlign.right),
             _cell(''),
@@ -488,11 +599,16 @@ class ReportPdfService {
         pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.center,
           children: [
-            pw.Text('Petani Pengelola Kumbung,', style: const pw.TextStyle(fontSize: 9)),
+            pw.Text('Pengelola Kumbung,', style: const pw.TextStyle(fontSize: 9)),
             pw.SizedBox(height: 45),
-            pw.Text('( $farmerName )', style: pw.TextStyle(font: fontBold, fontSize: 9.5)),
-            pw.SizedBox(height: 2),
-            pw.Text('ID: PETANI-001', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700)),
+            pw.Row(
+              mainAxisSize: pw.MainAxisSize.min,
+              children: [
+                pw.Text('(', style: pw.TextStyle(font: fontBold, fontSize: 9.5)),
+                pw.SizedBox(width: 125),
+                pw.Text(')', style: pw.TextStyle(font: fontBold, fontSize: 9.5)),
+              ],
+            ),
           ],
         ),
         pw.Column(
@@ -500,9 +616,14 @@ class ReportPdfService {
           children: [
             pw.Text('Mengetahui,\nKetua Unit BUMDes Margomulyo,', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 9)),
             pw.SizedBox(height: 38),
-            pw.Text('( Drs. H. Subagyo )', style: pw.TextStyle(font: fontBold, fontSize: 9.5)),
-            pw.SizedBox(height: 2),
-            pw.Text('NIP: 19750812.BUMD.01', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700)),
+            pw.Row(
+              mainAxisSize: pw.MainAxisSize.min,
+              children: [
+                pw.Text('(', style: pw.TextStyle(font: fontBold, fontSize: 9.5)),
+                pw.SizedBox(width: 125),
+                pw.Text(')', style: pw.TextStyle(font: fontBold, fontSize: 9.5)),
+              ],
+            ),
           ],
         ),
       ],

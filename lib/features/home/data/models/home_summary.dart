@@ -40,6 +40,35 @@ class SelfCheckSummary {
   }
 }
 
+class KumbungIncomeSummary {
+  final String kumbungId;
+  final String kumbungCode;
+  final String kumbungName;
+  final double totalKg;
+  final int totalIncome;
+  final int todayIncome;
+
+  const KumbungIncomeSummary({
+    required this.kumbungId,
+    required this.kumbungCode,
+    required this.kumbungName,
+    this.totalKg = 0.0,
+    this.totalIncome = 0,
+    this.todayIncome = 0,
+  });
+
+  factory KumbungIncomeSummary.fromJson(Map<String, dynamic> json) {
+    return KumbungIncomeSummary(
+      kumbungId: json['kumbung_id']?.toString() ?? '',
+      kumbungCode: json['kumbung_code']?.toString() ?? '',
+      kumbungName: json['kumbung_name']?.toString() ?? 'Kumbung',
+      totalKg: (json['total_kg'] as num?)?.toDouble() ?? 0.0,
+      totalIncome: (json['total_income'] as num?)?.toInt() ?? 0,
+      todayIncome: (json['today_income'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class HomeSummary {
   final String date;
   final double todayKg;
@@ -57,6 +86,10 @@ class HomeSummary {
   final SelfCheckSummary selfCheck;
   final List<RecentHarvest> recentHarvests;
   final bool hasServerTotalField;
+  final int allKumbungsTotalIncome;
+  final double allKumbungsTotalKg;
+  final int allKumbungsTodayIncome;
+  final List<KumbungIncomeSummary> kumbungIncomes;
 
   const HomeSummary({
     required this.date,
@@ -64,7 +97,7 @@ class HomeSummary {
     required this.todayIncome,
     required this.deltaPct,
     this.kumbungId,
-    this.kumbungName = 'Kumbung Blok A',
+    this.kumbungName = 'Kumbung...',
     this.batchId,
     this.batchCode,
     this.totalKumbungBaglogs = 0,
@@ -75,6 +108,10 @@ class HomeSummary {
     required this.selfCheck,
     required this.recentHarvests,
     this.hasServerTotalField = true,
+    this.allKumbungsTotalIncome = 0,
+    this.allKumbungsTotalKg = 0.0,
+    this.allKumbungsTodayIncome = 0,
+    this.kumbungIncomes = const [],
   });
 
   factory HomeSummary.fromJson(Map<String, dynamic> json) {
@@ -102,6 +139,12 @@ class HomeSummary {
                     (breakdown['afkir'] ?? 0) +
                     (breakdown['dibuang'] ?? 0)));
 
+    final incomesRaw = json['kumbung_incomes'] as List<dynamic>? ?? [];
+    final incomes = incomesRaw
+        .whereType<Map<String, dynamic>>()
+        .map(KumbungIncomeSummary.fromJson)
+        .toList();
+
     return HomeSummary(
       date: json['date'] as String? ?? '',
       todayKg: (json['today_kg'] as num?)?.toDouble() ?? 0.0,
@@ -110,7 +153,7 @@ class HomeSummary {
       kumbungId: json['kumbung_id'] as String?,
       kumbungName: (json['kumbung_name'] as String?)?.trim().isNotEmpty == true
           ? json['kumbung_name'] as String
-          : 'Kumbung Blok A',
+          : 'Kumbung...',
       batchId: json['batch_id'] as String?,
       batchCode: json['batch_code'] as String?,
       totalKumbungBaglogs: parsedTotalKumbung,
@@ -122,6 +165,13 @@ class HomeSummary {
           json['self_check'] as Map<String, dynamic>? ?? {'checked': 0, 'target': 0}),
       recentHarvests: harvests,
       hasServerTotalField: hasServerTotal,
+      allKumbungsTotalIncome:
+          (json['all_kumbungs_total_income'] as num?)?.toInt() ?? 0,
+      allKumbungsTotalKg:
+          (json['all_kumbungs_total_kg'] as num?)?.toDouble() ?? 0.0,
+      allKumbungsTodayIncome:
+          (json['all_kumbungs_today_income'] as num?)?.toInt() ?? 0,
+      kumbungIncomes: incomes,
     );
   }
 

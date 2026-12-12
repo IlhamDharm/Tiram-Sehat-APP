@@ -32,18 +32,20 @@ void main() {
     );
 
     expect(find.text('Catat Hasil Panen'), findsOneWidget);
-    expect(find.text('18,5 Kg × Rp 15.000'), findsOneWidget);
-    expect(find.text('Rp 277.500'), findsOneWidget);
-    expect(find.text('18,5'), findsOneWidget);
+    expect(find.text('0,0 Kg × Rp 15.000'), findsOneWidget);
+    expect(find.text('Rp 0'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.enterText(
+      find.byKey(const ValueKey('harvest-weight-input')),
+      '19',
+    );
     await tester.pump();
 
-    expect(find.text('19,0'), findsOneWidget);
+    expect(find.text('19,0 Kg × Rp 15.000'), findsOneWidget);
     expect(find.text('Rp 285.000'), findsOneWidget);
   });
 
-  testWidgets('App shell membuka tab Buku Panen dan menampilkan tombol logout',
+  testWidgets('App shell membuka tab Buku Panen dan menampilkan menu profil',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       const ProviderScope(
@@ -51,16 +53,22 @@ void main() {
       ),
     );
 
-    expect(find.byIcon(Icons.logout_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.person_rounded), findsNothing);
+    expect(find.byIcon(Icons.person_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.logout_rounded), findsNothing);
 
     await tester.tap(find.byIcon(Icons.menu_book_rounded));
     await tester.pump();
 
     expect(find.text('Catat Hasil Panen'), findsOneWidget);
 
-    // Ketuk tombol logout menampilkan dialog konfirmasi
-    await tester.tap(find.byIcon(Icons.logout_rounded));
+    // Ketuk tombol profil membuka menu Ganti PIN, Kelola Akun Petani & Logout
+    await tester.tap(find.byIcon(Icons.person_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Ganti Password / PIN'), findsOneWidget);
+    expect(find.text('Kelola Akun Petani'), findsOneWidget);
+    expect(find.text('Keluar (Logout)'), findsOneWidget);
+
+    await tester.tap(find.text('Keluar (Logout)'));
     await tester.pumpAndSettle();
     expect(find.text('Keluar dari Akun?'), findsOneWidget);
   });

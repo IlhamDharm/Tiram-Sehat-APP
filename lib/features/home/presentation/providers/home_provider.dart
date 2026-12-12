@@ -69,7 +69,10 @@ final homeRemoteSummaryProvider =
     FutureProvider.autoDispose<HomeSummary>((ref) async {
   ref.watch(harvestListProvider);
   ref.watch(scanMutationTickProvider);
-  return await ref.watch(homeRepositoryProvider).getSummary();
+  final activeKumbungId = ref.watch(activeKumbungIdProvider);
+  return await ref.watch(homeRepositoryProvider).getSummary(
+        kumbungId: activeKumbungId,
+      );
 });
 
 final homeSummaryProvider =
@@ -104,32 +107,31 @@ final homeSummaryProvider =
 
     // Fallback bila terhubung ke backend lama yang belum mendukung total_kumbung_baglogs
     final counts = computeHistoryCycleCounts(historyItems);
-    final fallbackTotal = localTotal ??
-        (base.totalKumbungBaglogs > 0 ? base.totalKumbungBaglogs : 1240);
+    final fallbackTotal = localTotal ?? base.totalKumbungBaglogs;
     return base.withBaglogCycle(
       totalKumbungBaglogs: fallbackTotal,
       treatable: counts.treatable,
       discarded: counts.discarded,
     );
   } catch (_) {
-    // Fallback offline: gunakan data panen lokal + riwayat lokal + stok awal kumbung
+    // Fallback offline: gunakan data panen lokal jika ada, atau 0 jika belum ada transaksi
     final latest = harvests.isNotEmpty ? harvests.first : null;
-    final todayKg = latest?.weightKg ?? 18.5;
-    final todayIncome = latest?.grossIncome ?? 277500;
+    final todayKg = latest?.weightKg ?? 0.0;
+    final todayIncome = latest?.grossIncome ?? 0;
     final counts = computeHistoryCycleCounts(historyItems);
-    final totalKumbung = localTotal ?? 1240;
+    final totalKumbung = localTotal ?? 0;
 
     return HomeSummary(
-      date: latest?.date ?? 'Hari Ini',
+      date: latest?.date ?? '-',
       todayKg: todayKg,
       todayIncome: todayIncome,
-      deltaPct: 18.0,
-      kumbungName: 'Kumbung Blok A',
+      deltaPct: 0.0,
+      kumbungName: 'Kumbung...',
       activeBaglogs: 0,
       healthyBaglogs: 0,
       contaminatedBaglogs: 0,
       baglogBreakdown: const {},
-      selfCheck: const SelfCheckSummary(checked: 80, target: 100),
+      selfCheck: const SelfCheckSummary(checked: 0, target: 0),
       recentHarvests: harvests
           .map((h) => RecentHarvest(
                 id: h.id,

@@ -25,6 +25,7 @@ async def login(body: LoginRequest, request: Request):
     """Authenticate with phone/farmer_id + PIN."""
     data = await service.login_with_pin(
         body.identifier, body.pin,
+        expected_role=body.role,
         ip=_client_ip(request),
         ua=request.headers.get("user-agent"),
     )

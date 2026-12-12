@@ -5,7 +5,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, Response
 
-from app.core.deps import get_current_user_id
+from app.core.deps import get_current_user_claims, get_current_user_id
 from app.core.exceptions import success_response
 from app.modules.harvests import service
 from app.modules.harvests.schemas import CreateHarvestRequest, UpdateHarvestRequest
@@ -26,16 +26,19 @@ async def create_harvest(
 @router.get("")
 async def list_harvests(
     kumbung_id: Optional[str] = Query(None),
+    scope: Optional[str] = Query(None, description="Use 'all' for Pengelola across all owned kumbungs"),
     from_date: Optional[str] = Query(None, alias="from"),
     to_date: Optional[str] = Query(None, alias="to"),
     limit: int = Query(20, ge=1, le=100),
     cursor: Optional[str] = Query(None),
-    user_id: str = Depends(get_current_user_id),
+    claims: dict[str, str] = Depends(get_current_user_claims),
 ):
-    """List harvest entries with date filters and pagination."""
+    """List harvest entries scoped by kumbung_id or manager's kumbungs."""
     items = await service.list_harvests(
-        user_id=user_id,
+        user_id=claims["user_id"],
+        role=claims["role"],
         kumbung_id=kumbung_id,
+        scope=scope,
         from_date=from_date,
         to_date=to_date,
         limit=limit,

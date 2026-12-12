@@ -4,12 +4,22 @@ import '../theme/tokens.dart';
 
 class AppHeader extends StatelessWidget implements PreferredSizeWidget {
   final String? statusText;
+  final String? activeKumbungName;
+  final VoidCallback? onKumbungTap;
+  final VoidCallback? onProfilePress;
   final VoidCallback? onLogoutPress;
+  final GlobalKey? kumbungSwitcherKey;
+  final GlobalKey? profileButtonKey;
 
   const AppHeader({
     super.key,
     this.statusText,
+    this.activeKumbungName,
+    this.onKumbungTap,
+    this.onProfilePress,
     this.onLogoutPress,
+    this.kumbungSwitcherKey,
+    this.profileButtonKey,
   });
 
   @override
@@ -55,12 +65,17 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'TiramSehat',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary800,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'TiramSehat',
+                        maxLines: 1,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary800,
+                        ),
                       ),
                     ),
                     if (statusText != null && statusText!.isNotEmpty) ...[
@@ -76,12 +91,16 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                             ),
                           ),
                           const SizedBox(width: 4),
-                          Text(
-                            statusText!,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w400,
-                              color: AppColors.textMuted,
+                          Flexible(
+                            child: Text(
+                              statusText!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.textMuted,
+                              ),
                             ),
                           ),
                         ],
@@ -90,10 +109,37 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              if (activeKumbungName != null &&
+                  activeKumbungName!.isNotEmpty) ...[
+                Tooltip(
+                  message: activeKumbungName!,
+                  child: GestureDetector(
+                    key: kumbungSwitcherKey,
+                    onTap: onKumbungTap,
+                    child: Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary100,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.home_work_rounded,
+                        size: 20,
+                        color: AppColors.primary800,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               Tooltip(
-                message: 'Keluar',
+                message: 'Profil',
                 child: GestureDetector(
-                  onTap: onLogoutPress,
+                  key: profileButtonKey,
+                  onTap: onProfilePress ?? onLogoutPress,
                   child: Container(
                     width: 38,
                     height: 38,
@@ -102,7 +148,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
-                      Icons.logout_rounded,
+                      Icons.person_rounded,
                       color: AppColors.textOnPrimary,
                       size: 20,
                     ),

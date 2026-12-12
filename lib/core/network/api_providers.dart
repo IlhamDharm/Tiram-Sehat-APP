@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../auth/auth_session.dart';
 import '../config/active_kumbung.dart';
 import '../config/app_env.dart';
 import 'api_client.dart';
@@ -16,6 +17,17 @@ final refreshTokenProvider = StateProvider<String?>((ref) => null);
 final activeKumbungProvider = StateProvider<ActiveKumbung>(
   (ref) => ActiveKumbung.defaultKumbung,
 );
+
+/// Informasi user yang sedang login (role Pengelola / Petani & daftar kumbung).
+final currentUserProvider = StateProvider<AuthUser?>((ref) => null);
+
+/// ID kumbung yang sedang dipilih/aktif di UI.
+final activeKumbungIdProvider = StateProvider<String?>((ref) => null);
+
+/// Role aktif saat ini. Default ke Pengelola jika sesi belum login (mode uji/demo).
+final userRoleProvider = Provider<UserRole>((ref) {
+  return ref.watch(currentUserProvider)?.role ?? UserRole.pengelola;
+});
 
 final apiClientProvider = Provider<ApiClient>((ref) {
   final client = ApiClient(

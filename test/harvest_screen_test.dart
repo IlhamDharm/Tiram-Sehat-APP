@@ -46,7 +46,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Simpan Data Panen'), findsOneWidget);
 
-    // Simpan data dan pastikan berpindah ke Riwayat & Kas
+    // Isi berat panen agar tombol simpan aktif lalu simpan data dan pastikan berpindah ke Riwayat & Kas
+    await tester.enterText(
+      find.byKey(const ValueKey('harvest-weight-input')),
+      '12.5',
+    );
+    await tester.pump();
     await tester.tap(find.text('Simpan Data Panen'));
     await tester.pumpAndSettle();
 

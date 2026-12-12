@@ -21,9 +21,12 @@ dependencies:
   printing: ^5.13.2
   tflite_flutter: ^0.12.1
   image: ^4.13.1
+  shared_preferences: ^2.5.3
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
   flutter_lints: ^6.0.0
 

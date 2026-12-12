@@ -5,6 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/network/api_providers.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/tour/tour_content.dart';
+import '../../core/tour/tour_controller.dart';
+import '../../core/tour/tour_id.dart';
+import '../../core/components/bottom_nav.dart';
+import '../../core/format/format_helper.dart';
 import '../../core/components/action_button.dart';
 import '../../core/components/app_chip.dart';
 import '../../core/components/neu_surface.dart';
@@ -17,8 +22,17 @@ import 'presentation/providers/home_provider.dart';
 class HomeScreen extends ConsumerStatefulWidget {
   /// Dipanggil saat user menekan "Mulai Scan Kumbung" untuk berpindah ke tab scan.
   final VoidCallback? onGoToScan;
+  final GlobalKey? kumbungSwitcherKey;
+  final GlobalKey? profileButtonKey;
+  final GlobalKey? scanFabKey;
 
-  const HomeScreen({super.key, this.onGoToScan});
+  const HomeScreen({
+    super.key,
+    this.onGoToScan,
+    this.kumbungSwitcherKey,
+    this.profileButtonKey,
+    this.scanFabKey,
+  });
 
   @override
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
@@ -28,10 +42,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _animation;
+  late final FeatureTourController _tourController;
+
+  final GlobalKey _allKumbungIncomeKey = GlobalKey();
+  final GlobalKey _incomeCardKey = GlobalKey();
+  final GlobalKey _baglogAturKey = GlobalKey();
+  final GlobalKey _selfCheckCardKey = GlobalKey();
+  String? _scheduledTourSignature;
 
   @override
   void initState() {
     super.initState();
+    _tourController = ref.read(featureTourControllerProvider);
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1500),
@@ -46,6 +68,46 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  void _tryStartHomeTour({required HomeSummary summary, bool force = false}) {
+    if (!mounted) return;
+    if (ref.read(activeTabProvider) != BottomNavTab.home) return;
+
+    final role = ref.read(userRoleProvider);
+    final user = ref.read(currentUserProvider);
+    final sig = '${user?.id ?? ''}_${role.apiValue}';
+    if (!force && _scheduledTourSignature == sig) return;
+    _scheduledTourSignature = sig;
+
+    final kumbungKey = widget.kumbungSwitcherKey ?? GlobalKey();
+    final profileKey = widget.profileButtonKey ?? GlobalKey();
+    final scanFabKey = widget.scanFabKey ?? GlobalKey();
+    final primaryIncomeKey =
+        (role.isPengelola && summary.kumbungIncomes.isNotEmpty)
+            ? _allKumbungIncomeKey
+            : _incomeCardKey;
+
+    final steps = TourContent.buildHomeSteps(
+      role: role,
+      kumbungKey: kumbungKey,
+      profileKey: profileKey,
+      primaryIncomeKey: primaryIncomeKey,
+      baglogAturKey: _baglogAturKey,
+      selfCheckKey: _selfCheckCardKey,
+      scanFabKey: scanFabKey,
+    );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ref.read(activeTabProvider) != BottomNavTab.home) return;
+      _tourController.maybeStartTour(
+        context: context,
+        tourId: TourId.homeOverview,
+        steps: steps,
+        force: force,
+        delay: force ? Duration.zero : const Duration(milliseconds: 400),
+      );
+    });
   }
 
   void _startAnimation() {
@@ -67,7 +129,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<BottomNavTab>(activeTabProvider, (prev, next) {
+      if (next == BottomNavTab.home && prev != BottomNavTab.home) {
+        final summary = ref.read(homeSummaryProvider).valueOrNull;
+        if (summary != null) {
+          _tryStartHomeTour(summary: summary);
+        }
+      }
+    });
+
+    ref.listen<int>(tourReplaySignalProvider, (prev, next) {
+      if (next != prev) {
+        final summary = ref.read(homeSummaryProvider).valueOrNull;
+        if (summary != null) {
+          _tryStartHomeTour(summary: summary, force: true);
+        }
+      }
+    });
+
     final summaryAsync = ref.watch(homeSummaryProvider);
+    final role = ref.watch(userRoleProvider);
+    final user = ref.watch(currentUserProvider);
 
     return summaryAsync.when(
       loading: () => const _HomeShimmerLoading(),
@@ -77,6 +159,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       ),
       data: (summary) {
         _startAnimation();
+        _tryStartHomeTour(summary: summary);
         return RefreshIndicator(
           color: AppColors.primary600,
           onRefresh: () async {
@@ -95,20 +178,40 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _HomeGreetingHeader(
-                  kumbungName: summary.kumbungId != null
-                      ? summary.kumbungName
-                      : ref.watch(activeKumbungProvider).name,
+                  userName: user?.name,
+                  kumbungName: (user != null && user.kumbungs.isEmpty)
+                      ? 'Kumbung...'
+                      : (user?.activeKumbung?.name.isNotEmpty == true
+                          ? user!.activeKumbung!.name
+                          : (summary.kumbungName.trim().isNotEmpty
+                              ? summary.kumbungName
+                              : 'Kumbung...')),
                 ),
+                if (role.isPengelola && summary.kumbungIncomes.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.sectionGap),
+                  _AllKumbungsIncomeCard(
+                    key: _allKumbungIncomeKey,
+                    summary: summary,
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.sectionGap),
-                _IncomeCard(animation: _animation, summary: summary),
+                _IncomeCard(
+                  key: _incomeCardKey,
+                  animation: _animation,
+                  summary: summary,
+                ),
                 const SizedBox(height: AppSpacing.sectionGap),
                 _BaglogCard(
                   animation: _animation,
                   summary: summary,
-                  onEditTotal: () => _openEditTotalBaglogSheet(summary),
+                  editButtonKey: _baglogAturKey,
+                  onEditTotal: role.isPengelola
+                      ? () => _openEditTotalBaglogSheet(summary)
+                      : null,
                 ),
                 const SizedBox(height: AppSpacing.sectionGap),
                 _SelfCheckCard(
+                  key: _selfCheckCardKey,
                   animation: _animation,
                   summary: summary,
                   onGoToScan: widget.onGoToScan,
@@ -335,11 +438,16 @@ class _HomeErrorState extends StatelessWidget {
 }
 
 class _HomeGreetingHeader extends StatelessWidget {
+  final String? userName;
   final String kumbungName;
-  const _HomeGreetingHeader({required this.kumbungName});
+  const _HomeGreetingHeader({this.userName, required this.kumbungName});
 
   @override
   Widget build(BuildContext context) {
+    final greetingName =
+        (userName != null && userName!.trim().isNotEmpty)
+            ? userName!.trim()
+            : 'Pengguna';
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -348,7 +456,7 @@ class _HomeGreetingHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Selamat Pagi, Petani BUMDes',
+                'Selamat Datang, $greetingName',
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 13,
                   fontWeight: FontWeight.w400,
@@ -365,20 +473,6 @@ class _HomeGreetingHeader extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-        ),
-        NeuSurface(
-          variant: NeuVariant.raised,
-          radius: 18,
-          child: Container(
-            width: 48,
-            height: 48,
-            alignment: Alignment.center,
-            child: const Icon(
-              Icons.yard_rounded,
-              color: AppColors.primary800,
-              size: 26,
-            ),
           ),
         ),
       ],
@@ -413,7 +507,11 @@ class _CountUpText extends AnimatedWidget {
 class _IncomeCard extends StatelessWidget {
   final Animation<double> animation;
   final HomeSummary summary;
-  const _IncomeCard({required this.animation, required this.summary});
+  const _IncomeCard({
+    super.key,
+    required this.animation,
+    required this.summary,
+  });
 
   // Format ribuan sederhana tanpa library external
   static String _rupiah(double v) {
@@ -714,12 +812,14 @@ class _IncomeCard extends StatelessWidget {
 class _BaglogCard extends StatelessWidget {
   final Animation<double> animation;
   final HomeSummary summary;
-  final VoidCallback onEditTotal;
+  final VoidCallback? onEditTotal;
+  final GlobalKey? editButtonKey;
 
   const _BaglogCard({
     required this.animation,
     required this.summary,
-    required this.onEditTotal,
+    this.onEditTotal,
+    this.editButtonKey,
   });
 
   static String _fmtInt(double v) {
@@ -744,40 +844,44 @@ class _BaglogCard extends StatelessWidget {
     return SectionCard(
       icon: Icons.inventory_2_outlined,
       title: 'Ringkasan Siklus Baglog',
-      trailing: NeuSurface(
-        variant: NeuVariant.raised,
-        radius: AppRadius.pill,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            key: const Key('edit_kumbung_total_button'),
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            onTap: onEditTotal,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.edit_outlined,
-                    size: 14,
-                    color: AppColors.primary800,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Atur',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary800,
+      trailing: onEditTotal == null
+          ? null
+          : NeuSurface(
+              key: editButtonKey,
+              variant: NeuVariant.raised,
+              radius: AppRadius.pill,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  key: const Key('edit_kumbung_total_button'),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  onTap: onEditTotal,
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.edit_outlined,
+                          size: 14,
+                          color: AppColors.primary800,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Atur',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary800,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
-          ),
-        ),
-      ),
       children: Column(
         children: [
           NeuSurface(
@@ -1084,6 +1188,7 @@ class _SelfCheckCard extends StatelessWidget {
   final VoidCallback? onGoToScan;
 
   const _SelfCheckCard({
+    super.key,
     required this.animation,
     required this.summary,
     this.onGoToScan,
@@ -1568,6 +1673,105 @@ class _PreviewCalcRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Kartu Total Pendapatan Semua Kumbung (khusus Pengelola yang memiliki >= 1 kumbung).
+class _AllKumbungsIncomeCard extends StatelessWidget {
+  final HomeSummary summary;
+
+  const _AllKumbungsIncomeCard({super.key, required this.summary});
+
+  @override
+  Widget build(BuildContext context) {
+    return NeuSurface(
+      variant: NeuVariant.raised,
+      radius: AppRadius.card,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.primary100,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.account_balance_wallet_rounded,
+                  color: AppColors.primary800,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Total Pendapatan Semua Kumbung',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      '${summary.kumbungIncomes.length} kumbung aktif • Total ${FormatHelper.kg(summary.allKumbungsTotalKg)}',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11.5,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            FormatHelper.rupiah(summary.allKumbungsTotalIncome),
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              color: AppColors.primary800,
+            ),
+          ),
+          const SizedBox(height: 10),
+          ...summary.kumbungIncomes.map(
+            (item) => Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${item.kumbungName} (${FormatHelper.kg(item.totalKg)})',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Text(
+                    FormatHelper.rupiah(item.totalIncome),
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

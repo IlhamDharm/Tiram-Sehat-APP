@@ -73,16 +73,18 @@ async def get_scan(
 async def list_scans(
     status: Optional[str] = Query(None),
     rak_id: Optional[str] = Query(None),
+    kumbung_id: Optional[str] = Query(None),
     disease_id: Optional[str] = Query(None),
     limit: int = Query(20, ge=1, le=100),
     cursor: Optional[str] = Query(None),
     user_id: str = Depends(get_current_user_id),
 ):
-    """List scans for the authenticated farmer with filters and pagination."""
+    """List scans for the authenticated farmer/manager with filters and pagination."""
     items = await service.list_scans(
         user_id=user_id,
         status=status,
         rak_id=rak_id,
+        kumbung_id=kumbung_id,
         disease_id=disease_id,
         limit=limit,
         cursor=cursor,

@@ -8,13 +8,17 @@ import '../../core/components/status_badge.dart';
 import '../../core/components/step_list.dart';
 import '../../core/format/format_helper.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/tour/tour_content.dart';
+import '../../core/tour/tour_controller.dart';
+import '../../core/tour/tour_id.dart';
+import '../../core/tour/tour_step.dart';
 import 'domain/models/history_item.dart';
 import 'presentation/providers/history_provider.dart';
 
 /// Halaman detail riwayat deteksi / inspeksi baglog.
 /// Menampilkan foto Cloudinary, informasi diagnosis, lokasi rak/kolom,
 /// catatan lapangan, langkah penanganan (SOP), dan tombol konfirmasi tindakan.
-class HistoryDetailScreen extends ConsumerWidget {
+class HistoryDetailScreen extends ConsumerStatefulWidget {
   final String itemId;
   final HistoryItem? fallbackItem;
 
@@ -24,11 +28,53 @@ class HistoryDetailScreen extends ConsumerWidget {
     this.fallbackItem,
   });
 
+  @override
+  ConsumerState<HistoryDetailScreen> createState() =>
+      _HistoryDetailScreenState();
+}
+
+class _HistoryDetailScreenState extends ConsumerState<HistoryDetailScreen> {
+  late final FeatureTourController _tourController;
+  final GlobalKey _photoKey = GlobalKey();
+  final GlobalKey _infoGridKey = GlobalKey();
+  final GlobalKey _sopKey = GlobalKey();
+  final GlobalKey _actionButtonKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _tourController = ref.read(featureTourControllerProvider);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _tourController.maybeStartTour(
+          context: context,
+          tourId: TourId.historyDetail,
+          steps: _buildTourSteps(),
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _tourController.dismissActiveTour();
+    super.dispose();
+  }
+
+  List<TourStep> _buildTourSteps() {
+    return TourContent.buildHistoryDetailSteps(
+      photoKey: _photoKey,
+      infoGridKey: _infoGridKey,
+      sopKey: _sopKey,
+      actionButtonKey: _actionButtonKey,
+    );
+  }
+
   HistoryItem? _findItem(List<HistoryItem> items) {
     for (final item in items) {
-      if (item.id == itemId) return item;
+      if (item.id == widget.itemId) return item;
     }
-    return fallbackItem;
+    return widget.fallbackItem;
   }
 
   StatusTone _statusTone(HistoryItem item) {
@@ -205,7 +251,7 @@ class HistoryDetailScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final items = ref.watch(historyControllerProvider);
     final item = _findItem(items);
 
@@ -246,43 +292,55 @@ class HistoryDetailScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildImageSection(context, item, hasImage),
+                    KeyedSubtree(
+                      key: _photoKey,
+                      child: _buildImageSection(context, item, hasImage),
+                    ),
                     const SizedBox(height: AppSpacing.sectionGap),
                     _buildHeaderSection(item, displayTitle),
                     const SizedBox(height: AppSpacing.s4),
-                    _buildInfoGrid(item),
+                    KeyedSubtree(
+                      key: _infoGridKey,
+                      child: _buildInfoGrid(item),
+                    ),
                     if (item.status != null || item.note != null) ...[
                       const SizedBox(height: AppSpacing.sectionGap),
                       _buildStatusBox(item),
                     ],
                     if (item.steps.isNotEmpty) ...[
                       const SizedBox(height: AppSpacing.sectionGap),
-                      SectionCard(
-                        icon: Icons.medical_services_rounded,
-                        title: 'Panduan Tindakan Penanganan',
-                        trailing: Text(
-                          '${item.steps.length} Langkah',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textMuted,
+                      KeyedSubtree(
+                        key: _sopKey,
+                        child: SectionCard(
+                          icon: Icons.medical_services_rounded,
+                          title: 'Panduan Tindakan Penanganan',
+                          trailing: Text(
+                            '${item.steps.length} Langkah',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textMuted,
+                            ),
                           ),
-                        ),
-                        children: StepList(
-                          steps: item.steps
-                              .map(
-                                (s) => StepItem(
-                                  title: s.title,
-                                  description: s.description,
-                                ),
-                              )
-                              .toList(),
+                          children: StepList(
+                            steps: item.steps
+                                .map(
+                                  (s) => StepItem(
+                                    title: s.title,
+                                    description: s.description,
+                                  ),
+                                )
+                                .toList(),
+                          ),
                         ),
                       ),
                     ],
                     if (item.actionLabel != null) ...[
                       const SizedBox(height: AppSpacing.sectionGap),
-                      _buildBottomAction(context, ref, item),
+                      KeyedSubtree(
+                        key: _actionButtonKey,
+                        child: _buildBottomAction(context, ref, item),
+                      ),
                     ],
                   ],
                 ),
@@ -330,6 +388,31 @@ class HistoryDetailScreen extends ConsumerWidget {
               ),
             ),
           ),
+          Tooltip(
+            message: 'Panduan Halaman',
+            child: GestureDetector(
+              onTap: () => _tourController.replayTour(
+                context: context,
+                tourId: TourId.historyDetail,
+                steps: _buildTourSteps(),
+              ),
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: AppShadows.raisedSm,
+                ),
+                child: const Icon(
+                  Icons.help_outline_rounded,
+                  color: AppColors.primary800,
+                  size: 22,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.s2),
           GestureDetector(
             onTap: () => _confirmDelete(context, ref, item),
             child: Container(

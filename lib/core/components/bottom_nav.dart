@@ -7,8 +7,14 @@ enum BottomNavTab { home, harvest, scan, report, history }
 class BottomNav extends StatelessWidget {
   final BottomNavTab active;
   final ValueChanged<BottomNavTab> onChange;
+  final GlobalKey? scanFabKey;
 
-  const BottomNav({super.key, required this.active, required this.onChange});
+  const BottomNav({
+    super.key,
+    required this.active,
+    required this.onChange,
+    this.scanFabKey,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +49,11 @@ class BottomNav extends StatelessWidget {
                 active: active,
                 onTap: onChange,
               ),
-              _ScanFab(active: active, onTap: onChange),
+              _ScanFab(
+                active: active,
+                onTap: onChange,
+                fabKey: scanFabKey,
+              ),
               _NavItem(
                 icon: Icons.bar_chart_rounded,
                 label: 'Laporan',
@@ -113,8 +123,13 @@ class _NavItem extends StatelessWidget {
 class _ScanFab extends StatelessWidget {
   final BottomNavTab active;
   final ValueChanged<BottomNavTab> onTap;
+  final GlobalKey? fabKey;
 
-  const _ScanFab({required this.active, required this.onTap});
+  const _ScanFab({
+    required this.active,
+    required this.onTap,
+    this.fabKey,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -127,6 +142,7 @@ class _ScanFab extends StatelessWidget {
             Transform.translate(
               offset: const Offset(0, -10),
               child: Container(
+                key: fabKey,
                 width: 56,
                 height: 56,
                 decoration: BoxDecoration(

@@ -1,16 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/components/action_button.dart';
 import '../../core/components/app_chip.dart';
+import '../../core/components/bottom_nav.dart';
 import '../../core/components/currency_field.dart';
 import '../../core/components/neu_surface.dart';
-import '../../core/components/numeric_stepper_field.dart';
 import '../../core/components/segmented_tabs.dart';
 import '../../core/components/status_badge.dart';
 import '../../core/format/format_helper.dart';
+import '../../core/network/api_providers.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/tour/tour_content.dart';
+import '../../core/tour/tour_controller.dart';
+import '../../core/tour/tour_id.dart';
 import 'domain/models/harvest_entry.dart';
 import 'presentation/providers/harvest_provider.dart';
 
@@ -46,21 +51,72 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
   late DateTime _date;
   late double _weight;
   late int _price;
+  late final TextEditingController _weightCtrl;
   late final TextEditingController _note;
+  late final FeatureTourController _tourController;
+
+  final GlobalKey _tabsKey = GlobalKey();
+  final GlobalKey _dateWeightKey = GlobalKey();
+  final GlobalKey _priceEstimateKey = GlobalKey();
+  final GlobalKey _saveButtonKey = GlobalKey();
+  final GlobalKey _readOnlyBannerKey = GlobalKey();
+  final GlobalKey _summaryRowKey = GlobalKey();
+  final GlobalKey _sortButtonKey = GlobalKey();
 
   @override
   void initState() {
     super.initState();
+    _tourController = ref.read(featureTourControllerProvider);
     _date = DateTime.now();
-    _weight = 18.5;
+    _weight = 0;
     _price = 15000;
+    _weightCtrl = TextEditingController(text: '0');
     _note = TextEditingController();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduleTourForCurrentSubTab();
+    });
   }
 
   @override
   void dispose() {
+    _tourController.dismissActiveTour();
+    _weightCtrl.dispose();
     _note.dispose();
     super.dispose();
+  }
+
+  void _scheduleTourForCurrentSubTab({
+    Duration delay = const Duration(milliseconds: 350),
+  }) {
+    if (!mounted) return;
+    if (ref.read(activeTabProvider) != BottomNavTab.harvest) return;
+
+    final role = ref.read(userRoleProvider);
+    if (role.isPengelola && _selectedTab == 0) {
+      _tourController.maybeStartTour(
+        context: context,
+        tourId: TourId.harvestForm,
+        steps: TourContent.buildHarvestFormSteps(
+          tabsKey: _tabsKey,
+          dateWeightKey: _dateWeightKey,
+          priceEstimateKey: _priceEstimateKey,
+          saveButtonKey: _saveButtonKey,
+        ),
+        delay: delay,
+      );
+    } else {
+      _tourController.maybeStartTour(
+        context: context,
+        tourId: TourId.harvestHistory,
+        steps: TourContent.buildHarvestHistorySteps(
+          role: role,
+          readOnlyBannerKey: _readOnlyBannerKey,
+          summaryKey: _summaryRowKey,
+          sortButtonKey: _sortButtonKey,
+        ),
+        delay: delay,
+      );
+    }
   }
 
   int get _grossIncome => (_weight * _price).round();
@@ -114,14 +170,20 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
 
     ref.read(harvestControllerProvider.notifier).add(entry);
 
+    final savedWeight = _weight;
+    final savedIncome = _grossIncome;
+
     setState(() {
       _selectedTab = 1;
+      _weight = 0;
+      _weightCtrl.text = '0';
+      _note.clear();
     });
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Data panen ${FormatHelper.kg(_weight)} (${FormatHelper.rupiah(_grossIncome)}) berhasil dicatat!',
+          'Data panen ${FormatHelper.kg(savedWeight)} (${FormatHelper.rupiah(savedIncome)}) berhasil dicatat!',
           style: GoogleFonts.plusJakartaSans(
             fontSize: 13,
             fontWeight: FontWeight.w600,
@@ -135,11 +197,24 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
       ),
     );
     widget.onSaved?.call();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduleTourForCurrentSubTab(delay: const Duration(milliseconds: 450));
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<BottomNavTab>(activeTabProvider, (prev, next) {
+      if (next == BottomNavTab.harvest && prev != BottomNavTab.harvest) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _scheduleTourForCurrentSubTab();
+        });
+      }
+    });
+
     final history = ref.watch(harvestControllerProvider);
+    final role = ref.watch(userRoleProvider);
+    final isReadOnlyPetani = role.isPetani;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
@@ -162,7 +237,7 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
           ),
           const SizedBox(height: AppSpacing.s1),
           Text(
-            'Catat Hasil Panen',
+            isReadOnlyPetani ? 'Riwayat Panen & Kas' : 'Catat Hasil Panen',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 28,
               fontWeight: FontWeight.w700,
@@ -171,7 +246,9 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
           ),
           const SizedBox(height: AppSpacing.s1),
           Text(
-            'Buku kas panen digital harian mandiri tanpa internet',
+            isReadOnlyPetani
+                ? 'Mode Lihat Saja • Input pencatatan panen dilakukan oleh Pengelola'
+                : 'Buku kas panen digital harian mandiri tanpa internet',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 14,
               fontWeight: FontWeight.w400,
@@ -179,13 +256,61 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
             ),
           ),
           const SizedBox(height: AppSpacing.s4),
-          SegmentedTabs(
-            items: _tabs,
-            value: _selectedTab,
-            onChange: (index) => setState(() => _selectedTab = index),
-          ),
-          const SizedBox(height: AppSpacing.sectionGap),
-          if (_selectedTab == 0) _buildFormTab() else _buildHistoryTab(history),
+          if (!isReadOnlyPetani) ...[
+            KeyedSubtree(
+              key: _tabsKey,
+              child: SegmentedTabs(
+                items: _tabs,
+                value: _selectedTab,
+                onChange: (index) {
+                  _tourController.dismissActiveTour();
+                  setState(() => _selectedTab = index);
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    _scheduleTourForCurrentSubTab(
+                      delay: const Duration(milliseconds: 250),
+                    );
+                  });
+                },
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sectionGap),
+            if (_selectedTab == 0)
+              _buildFormTab()
+            else
+              _buildHistoryTab(history),
+          ] else ...[
+            Container(
+              key: _readOnlyBannerKey,
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.primary100.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.visibility_outlined,
+                    size: 18,
+                    color: AppColors.primary800,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Anda masuk sebagai Petani (Hanya Lihat). Pencatatan panen dikelola oleh Pengelola.',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sectionGap),
+            _buildHistoryTab(history),
+          ],
         ],
       ),
     );
@@ -197,20 +322,29 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
       children: [
         _buildDateCard(),
         const SizedBox(height: AppSpacing.sectionGap),
-        _buildWeightField(),
+        KeyedSubtree(
+          key: _dateWeightKey,
+          child: _buildWeightField(),
+        ),
         const SizedBox(height: AppSpacing.sectionGap),
-        _buildPriceField(),
+        KeyedSubtree(
+          key: _priceEstimateKey,
+          child: _buildPriceField(),
+        ),
         const SizedBox(height: AppSpacing.sectionGap),
         _buildEstimateCard(),
         const SizedBox(height: AppSpacing.sectionGap),
         _buildNoteField(),
         const SizedBox(height: AppSpacing.s5),
-        ActionButton(
-          label: 'Simpan Data Panen',
-          icon: Icons.save_rounded,
-          variant: ActionVariant.primary,
-          fullWidth: true,
-          onPress: _isValid ? _save : null,
+        KeyedSubtree(
+          key: _saveButtonKey,
+          child: ActionButton(
+            label: 'Simpan Data Panen',
+            icon: Icons.save_rounded,
+            variant: ActionVariant.primary,
+            fullWidth: true,
+            onPress: _isValid ? _save : null,
+          ),
         ),
         const SizedBox(height: AppSpacing.s4),
         Row(
@@ -243,6 +377,7 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
       children: [
         // Ringkasan Akumulasi Panen & Penjualan
         Row(
+          key: _summaryRowKey,
           children: [
             Expanded(
               child: NeuSurface(
@@ -428,6 +563,7 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
               ),
             ),
             NeuSurface(
+              key: _sortButtonKey,
               variant: NeuVariant.raised,
               radius: AppRadius.pill,
               child: Material(
@@ -939,12 +1075,68 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
           ],
         ),
         const SizedBox(height: AppSpacing.s3),
-        NumericStepperField(
-          value: _weight,
-          unit: 'Kg',
-          step: 0.5,
-          min: 0,
-          onChange: (value) => setState(() => _weight = value),
+        NeuSurface(
+          variant: NeuVariant.inset,
+          radius: AppRadius.tile,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.s4,
+            vertical: AppSpacing.s3,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Focus(
+                  onFocusChange: (focused) {
+                    if (focused && _weightCtrl.text.trim() == '0') {
+                      _weightCtrl.clear();
+                    } else if (!focused && _weightCtrl.text.trim().isEmpty) {
+                      _weightCtrl.text = '0';
+                      setState(() => _weight = 0);
+                    }
+                  },
+                  child: TextField(
+                    key: const ValueKey('harvest-weight-input'),
+                    controller: _weightCtrl,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                    ],
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      contentPadding: EdgeInsets.zero,
+                      hintText: '0',
+                      hintStyle: GoogleFonts.plusJakartaSans(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    onChanged: (val) {
+                      final normalized = val.trim().replaceAll(',', '.');
+                      final parsed = double.tryParse(normalized) ?? 0.0;
+                      setState(() => _weight = parsed < 0 ? 0.0 : parsed);
+                    },
+                  ),
+                ),
+              ),
+              Text(
+                'Kg',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: AppSpacing.s2),
         _helper(

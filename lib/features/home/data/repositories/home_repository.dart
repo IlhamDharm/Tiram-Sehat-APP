@@ -6,8 +6,8 @@ class HomeRepository {
 
   HomeRepository(this._remote);
 
-  Future<HomeSummary> getSummary({DateTime? date}) async {
-    return await _remote.getSummary(date: date);
+  Future<HomeSummary> getSummary({DateTime? date, String? kumbungId}) async {
+    return await _remote.getSummary(date: date, kumbungId: kumbungId);
   }
 
   Future<HomeSummary> updateBaglogTotal({

@@ -10,14 +10,19 @@ from pydantic import BaseModel, Field
 class LoginRequest(BaseModel):
     identifier: str = Field(..., description="Phone number or farmer_id")
     pin: str = Field(..., min_length=4, max_length=8)
+    role: str | None = Field(None, description="Selected role: pengelola or petani")
 
 
 class RegisterRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=120)
     phone: str = Field(..., min_length=8, max_length=24)
     pin: str = Field(..., min_length=4, max_length=8)
+    role: str = Field("farmer", max_length=24)
     farmer_id: str | None = Field(None, max_length=40)
-    kumbung_code: str = Field("A", max_length=16)
+    kumbung_code: str = Field("A", max_length=24)
+    kumbung_name: str | None = Field(None, max_length=120)
+    manager_id: str | None = Field(None, max_length=64)
+    kumbung_id: str | None = Field(None, max_length=64)
 
 
 class GoogleLoginRequest(BaseModel):
@@ -44,7 +49,8 @@ class KumbungBrief(BaseModel):
     id: str
     code: str
     name: str
-    is_primary: bool
+    manager_id: str | None = None
+    is_primary: bool = False
 
 
 class UserBrief(BaseModel):
@@ -52,6 +58,7 @@ class UserBrief(BaseModel):
     name: str
     farmer_id: str | None = None
     role: str
+    active_kumbung_id: str | None = None
     kumbungs: list[KumbungBrief] = []
 
 

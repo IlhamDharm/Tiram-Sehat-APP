@@ -11,6 +11,7 @@ if sys.platform == "win32":
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from app.core.config import settings
 from app.core.database import close_pool, open_pool
@@ -29,10 +30,13 @@ async def lifespan(app: FastAPI):
     )
     logger.info("Starting TiramSehat backend (env=%s)", settings.APP_ENV)
     await open_pool()
-    try:
-        await asyncio.to_thread(load_model)
-    except Exception as exc:  # pragma: no cover - defensive startup guard
-        logger.warning("TFLite preload skipped: %s", exc)
+    if settings.PRELOAD_ML_MODEL:
+        try:
+            await asyncio.to_thread(load_model)
+        except Exception as exc:  # pragma: no cover - defensive startup guard
+            logger.warning("TFLite preload skipped: %s", exc)
+    else:
+        logger.info("TFLite preload disabled (PRELOAD_ML_MODEL=false)")
     yield
     await close_pool()
     logger.info("TiramSehat backend stopped")
@@ -58,6 +62,9 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    # ── GZip compression (saves bandwidth on AlwaysData) ──
+    app.add_middleware(GZipMiddleware, minimum_size=500)
+
     # ── Global exception handlers ───────────────────
     register_exception_handlers(app)
 
@@ -70,6 +77,9 @@ def create_app() -> FastAPI:
     from app.modules.diseases.router import router as diseases_router  # noqa: F811
     from app.modules.home.router import router as home_router
     from app.modules.reports.router import router as reports_router
+    from app.modules.kumbungs.router import router as kumbungs_router
+    from app.modules.admin.router import router as admin_api_router
+    from app.modules.admin.web_router import router as admin_web_router
 
     app.include_router(auth_router, prefix="/api/v1/auth", tags=["Auth"])
     app.include_router(uploads_router, prefix="/api/v1/uploads", tags=["Uploads"])
@@ -79,6 +89,9 @@ def create_app() -> FastAPI:
     app.include_router(diseases_router, prefix="/api/v1/diseases", tags=["Diseases"])
     app.include_router(home_router, prefix="/api/v1/home", tags=["Home"])
     app.include_router(reports_router, prefix="/api/v1/reports", tags=["Reports"])
+    app.include_router(kumbungs_router, prefix="/api/v1/kumbungs", tags=["Kumbungs"])
+    app.include_router(admin_api_router, prefix="/api/v1/admin", tags=["Admin"])
+    app.include_router(admin_web_router, include_in_schema=False)
 
     # ── Health check ────────────────────────────────
     @app.get("/health")

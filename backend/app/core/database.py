@@ -26,7 +26,7 @@ async def open_pool() -> AsyncConnectionPool:
     pool = AsyncConnectionPool(
         conninfo=conninfo,
         min_size=1,
-        max_size=10,
+        max_size=max(2, settings.DB_POOL_MAX_SIZE),
         max_idle=120.0,
         max_lifetime=600.0,
         check=AsyncConnectionPool.check_connection,

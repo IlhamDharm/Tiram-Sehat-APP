@@ -20,6 +20,10 @@ class ScanResultSheetContent extends StatefulWidget {
   final String activeKumbungName;
   final void Function(BaglogLocation location) onSaveToHistory;
   final VoidCallback onScanAgain;
+  final GlobalKey? diagnosisHeaderKey;
+  final GlobalKey? mitigationCardKey;
+  final GlobalKey? locationFormKey;
+  final GlobalKey? saveButtonKey;
 
   const ScanResultSheetContent({
     super.key,
@@ -30,6 +34,10 @@ class ScanResultSheetContent extends StatefulWidget {
     this.activeKumbungName = 'Kumbung Blok A',
     required this.onSaveToHistory,
     required this.onScanAgain,
+    this.diagnosisHeaderKey,
+    this.mitigationCardKey,
+    this.locationFormKey,
+    this.saveButtonKey,
   });
 
   @override
@@ -105,7 +113,10 @@ class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _DiagnosisHeader(result: widget.result),
+          _DiagnosisHeader(
+            key: widget.diagnosisHeaderKey,
+            result: widget.result,
+          ),
           const SizedBox(height: AppSpacing.s4),
           _ConfidenceCard(result: widget.result),
           if (isUnknown) ...[
@@ -124,9 +135,13 @@ class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
               capturedBytes: widget.capturedBytes,
             ),
             const SizedBox(height: AppSpacing.sectionGap),
-            _MitigationCard(result: widget.result),
+            _MitigationCard(
+              key: widget.mitigationCardKey,
+              result: widget.result,
+            ),
             const SizedBox(height: AppSpacing.sectionGap),
             _LocationForm(
+              key: widget.locationFormKey,
               rakController: _rakController,
               barisController: _barisController,
               kolomController: _kolomController,
@@ -141,16 +156,19 @@ class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
               },
             ),
             const SizedBox(height: AppSpacing.s4),
-            ActionButton(
-              label: _isSaved
-                  ? 'Sudah Disimpan ke Riwayat'
-                  : 'Simpan ke Riwayat Scan',
-              icon: _isSaved
-                  ? Icons.check_circle_rounded
-                  : Icons.bookmark_add_rounded,
-              variant: _isSaved ? ActionVariant.secondary : ActionVariant.primary,
-              fullWidth: true,
-              onPress: _isSaved ? null : _handleSave,
+            KeyedSubtree(
+              key: widget.saveButtonKey,
+              child: ActionButton(
+                label: _isSaved
+                    ? 'Sudah Disimpan ke Riwayat'
+                    : 'Simpan ke Riwayat Scan',
+                icon: _isSaved
+                    ? Icons.check_circle_rounded
+                    : Icons.bookmark_add_rounded,
+                variant: _isSaved ? ActionVariant.secondary : ActionVariant.primary,
+                fullWidth: true,
+                onPress: _isSaved ? null : _handleSave,
+              ),
             ),
             const SizedBox(height: AppSpacing.s3),
             ActionButton(
@@ -178,6 +196,7 @@ class _LocationForm extends StatelessWidget {
   final VoidCallback onInputChanged;
 
   const _LocationForm({
+    super.key,
     required this.rakController,
     required this.barisController,
     required this.kolomController,
@@ -518,21 +537,25 @@ class _FieldSeparator extends StatelessWidget {
 class _DiagnosisHeader extends StatelessWidget {
   final ScanResult result;
 
-  const _DiagnosisHeader({required this.result});
+  const _DiagnosisHeader({super.key, required this.result});
 
-  String get _badgeLabel => switch (result.severity) {
-    ScanSeverity.healthy => 'Sehat Produktif',
-    ScanSeverity.mustDiscard => 'Harus Dibuang',
-    ScanSeverity.treatable => 'Bisa Diobati',
-    ScanSeverity.unknown => 'Tidak Teridentifikasi',
-  };
+  String get _badgeLabel => !result.isValidDiagnosis
+      ? 'Perlu Cek Manual'
+      : switch (result.severity) {
+          ScanSeverity.healthy => 'Sehat Produktif',
+          ScanSeverity.mustDiscard => 'Harus Dibuang',
+          ScanSeverity.treatable => 'Bisa Diobati',
+          ScanSeverity.unknown => 'Tidak Teridentifikasi',
+        };
 
-  StatusTone get _badgeTone => switch (result.severity) {
-    ScanSeverity.healthy => StatusTone.success,
-    ScanSeverity.mustDiscard => StatusTone.danger,
-    ScanSeverity.treatable => StatusTone.warning,
-    ScanSeverity.unknown => StatusTone.neutral,
-  };
+  StatusTone get _badgeTone => !result.isValidDiagnosis
+      ? StatusTone.warning
+      : switch (result.severity) {
+          ScanSeverity.healthy => StatusTone.success,
+          ScanSeverity.mustDiscard => StatusTone.danger,
+          ScanSeverity.treatable => StatusTone.warning,
+          ScanSeverity.unknown => StatusTone.neutral,
+        };
 
   @override
   Widget build(BuildContext context) {
@@ -609,6 +632,12 @@ class _DiagnosisHeader extends StatelessWidget {
                 icon: Icons.label_outline_rounded,
                 label: 'Kelas ML',
                 value: mlLabel,
+              ),
+            if (result.baglogConfidence != null)
+              _MetadataChip(
+                icon: Icons.verified_outlined,
+                label: 'Deteksi Baglog',
+                value: FormatHelper.persen(result.baglogConfidence! * 100),
               ),
           ],
         ),
@@ -887,6 +916,22 @@ class _FieldGuidance {
   });
 
   factory _FieldGuidance.fromResult(ScanResult result) {
+    if (!result.isValidDiagnosis) {
+      return const _FieldGuidance(
+        badgeLabel: 'Perlu Cek Manual',
+        decision: 'Foto ulang lebih jelas atau cek fisik baglog langsung',
+        risk: 'Keyakinan AI di bawah ambang aman (belum dapat dipastikan)',
+        thresholdLabel: 'Saran Pemindaian',
+        threshold:
+            'Pastikan jarak 15–30 cm, cahaya cukup, dan fokus mengarah ke permukaan atau leher baglog.',
+        toolsLabel: 'Langkah Alternatif',
+        tools: 'Aktifkan flash kamera atau catat lewat menu Inspeksi Manual',
+        recheck: 'Ulangi scan atau periksa bau serta tekstur miselium langsung',
+        accentColor: AppColors.warning500,
+        tintBg: AppColors.warning100,
+        decisionIcon: Icons.help_outline_rounded,
+      );
+    }
     final normalizedLabel = (result.mlLabel ?? '').trim().toLowerCase();
     if (result.severity == ScanSeverity.healthy ||
         normalizedLabel == 'healthy') {
@@ -1277,7 +1322,7 @@ class _ImageZoomDialog extends StatelessWidget {
 class _MitigationCard extends StatelessWidget {
   final ScanResult result;
 
-  const _MitigationCard({required this.result});
+  const _MitigationCard({super.key, required this.result});
 
   @override
   Widget build(BuildContext context) {

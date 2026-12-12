@@ -1,13 +1,28 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'core/config/app_env.dart';
 import 'core/theme/app_theme.dart';
+import 'core/tour/tour_controller.dart';
+import 'core/tour/tour_storage.dart';
 import 'features/auth/onboarding_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  SemanticsBinding.instance.ensureSemantics();
   await AppEnv.load();
-  runApp(const ProviderScope(child: TiramSehatApp()));
+  final prefs = await SharedPreferences.getInstance();
+  final tourStorage = SharedPreferencesTourStorage(prefs);
+  runApp(
+    ProviderScope(
+      overrides: [
+        tourStorageProvider.overrideWithValue(tourStorage),
+        tourAutoTriggerEnabledProvider.overrideWithValue(true),
+      ],
+      child: const TiramSehatApp(),
+    ),
+  );
 }
 
 class TiramSehatApp extends StatelessWidget {
