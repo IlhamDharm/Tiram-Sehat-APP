@@ -1,7 +1,7 @@
 """Home service — business logic for dashboard summary."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import datetime, timedelta, timezone
 
 from app.modules.home import repository
 from app.modules.home.schemas import (
@@ -10,7 +10,15 @@ from app.modules.home.schemas import (
     RecentHarvestItem,
     SelfCheckInfo,
     UpdateBaglogTotalRequest,
+    UpdateSelfCheckTargetRequest,
 )
+
+_WIB_TZ = timezone(timedelta(hours=7))
+
+
+def _today_wib_str() -> str:
+    """Return today's YYYY-MM-DD date string in Asia/Jakarta (UTC+7)."""
+    return datetime.now(_WIB_TZ).date().isoformat()
 
 
 def compute_baglog_cycle(
@@ -53,7 +61,7 @@ async def get_summary(
 ) -> HomeSummaryResponse:
     """Compile and return dashboard summary for the given date and kumbung."""
     if not target_date:
-        target_date = date.today().isoformat()
+        target_date = _today_wib_str()
 
     row = await repository.get_home_summary_data(
         date_str=target_date,
@@ -164,6 +172,26 @@ async def update_baglog_total(
         user_id=user_id,
     )
     return await get_summary(
+        kumbung_id=payload.kumbung_id,
+        user_id=user_id,
+    )
+
+
+async def update_self_check_target(
+    payload: UpdateSelfCheckTargetRequest,
+    user_id: str | None = None,
+    target_date: str | None = None,
+) -> HomeSummaryResponse:
+    """Persist daily self-check baglog target and return updated dashboard summary."""
+    date_str = target_date or _today_wib_str()
+    await repository.upsert_daily_check_target(
+        target=payload.target,
+        date_str=date_str,
+        kumbung_id=payload.kumbung_id,
+        user_id=user_id,
+    )
+    return await get_summary(
+        target_date=date_str,
         kumbung_id=payload.kumbung_id,
         user_id=user_id,
     )

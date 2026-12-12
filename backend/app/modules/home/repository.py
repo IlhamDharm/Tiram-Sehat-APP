@@ -92,20 +92,27 @@ async def get_home_summary_data(
         COUNT(*) FILTER (
           WHERE s.status = 'discarded'
              OR (s.status IN ('action_required', 'in_treatment') AND s.severity = 'must_discard')
-        )::int AS discarded_count
+        )::int AS discarded_count,
+        COUNT(*) FILTER (
+          WHERE (COALESCE(s.scanned_at, s.created_at) AT TIME ZONE 'Asia/Jakarta')::date = %(date)s::date
+        )::int AS today_checked_count
       FROM scans s
       LEFT JOIN raks r ON r.id = s.rak_id
       WHERE (%(kumbung_id)s::uuid IS NOT NULL AND r.kumbung_id = %(kumbung_id)s::uuid)
          OR (%(kumbung_id)s::uuid IS NULL AND (%(user_id)s::uuid IS NULL OR s.user_id = %(user_id)s::uuid))
     ),
-    self_check_row AS (
-      SELECT COALESCE(di.checked_count, 0) AS checked,
-             COALESCE(di.target, up.daily_check_target, 100) AS target
+    today_di AS (
+      SELECT di.target, di.checked_count
+      FROM daily_inspections di
+      WHERE di.kumbung_id = (SELECT id FROM active_kumbung)
+        AND di.date = %(date)s::date
+      LIMIT 1
+    ),
+    pref_target AS (
+      SELECT up.daily_check_target
       FROM user_preferences up
-      LEFT JOIN daily_inspections di
-        ON (%(kumbung_id)s::uuid IS NULL OR di.kumbung_id = %(kumbung_id)s::uuid)
-       AND di.date = %(date)s::date
-      WHERE %(user_id)s::uuid IS NULL OR up.user_id = %(user_id)s::uuid
+      WHERE %(user_id)s::uuid IS NOT NULL
+        AND up.user_id = %(user_id)s::uuid
       LIMIT 1
     ),
     recent AS (
@@ -131,8 +138,8 @@ async def get_home_summary_data(
            scan_stats.treatable_count,
            scan_stats.discarded_count,
            jsonb_build_object(
-             'checked', COALESCE((SELECT checked FROM self_check_row), 0),
-             'target',  COALESCE((SELECT target  FROM self_check_row), 100)
+             'checked', GREATEST(scan_stats.today_checked_count, COALESCE((SELECT checked_count FROM today_di), 0)),
+             'target',  COALESCE((SELECT target FROM today_di), (SELECT daily_check_target FROM pref_target), 100)
            ) AS self_check,
            (SELECT COALESCE(json_agg(r), '[]'::json) FROM recent r) AS recent_harvests
     FROM today, yesterday, scan_stats;
@@ -151,6 +158,61 @@ async def get_home_summary_data(
         raise
 
 
+async def _resolve_or_create_active_kumbung_tx(
+    conn,
+    *,
+    kumbung_id: str | None = None,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    """Resolve the active kumbung row (or create default Kumbung Blok A)."""
+    cur = await conn.execute(
+        """
+        SELECT k.id, k.code, k.name
+        FROM kumbungs k
+        WHERE k.is_active = TRUE
+          AND (%(kumbung_id)s::uuid IS NULL OR k.id = %(kumbung_id)s::uuid)
+        ORDER BY
+          CASE
+            WHEN %(user_id)s::uuid IS NOT NULL
+             AND k.id = (
+               SELECT up.active_kumbung_id
+               FROM user_preferences up
+               WHERE up.user_id = %(user_id)s::uuid
+               LIMIT 1
+             ) THEN 0
+            ELSE 1
+          END,
+          CASE
+            WHEN %(user_id)s::uuid IS NOT NULL
+             AND k.id = (
+               SELECT uka.kumbung_id
+               FROM user_kumbung_assignments uka
+               WHERE uka.user_id = %(user_id)s::uuid
+               ORDER BY uka.is_primary DESC, uka.assigned_at ASC
+               LIMIT 1
+             ) THEN 0
+            ELSE 1
+          END,
+          k.code ASC
+        LIMIT 1
+        """,
+        {"kumbung_id": kumbung_id, "user_id": user_id},
+    )
+    kumbung = await cur.fetchone()
+    if not kumbung:
+        cur = await conn.execute(
+            """
+            INSERT INTO kumbungs (code, name, is_active)
+            VALUES ('A', 'Kumbung Blok A', TRUE)
+            ON CONFLICT (code) DO UPDATE SET is_active = TRUE
+            RETURNING id, code, name
+            """
+        )
+        kumbung = await cur.fetchone()
+    assert kumbung is not None
+    return kumbung
+
+
 async def upsert_kumbung_total_baglogs(
     total_baglog: int,
     kumbung_id: str | None = None,
@@ -160,52 +222,11 @@ async def upsert_kumbung_total_baglogs(
     now = datetime.now(timezone.utc)
 
     async def _tx(conn) -> dict[str, Any]:
-        # 1. Resolve active kumbung
-        cur = await conn.execute(
-            """
-            SELECT k.id, k.code, k.name
-            FROM kumbungs k
-            WHERE k.is_active = TRUE
-              AND (%(kumbung_id)s::uuid IS NULL OR k.id = %(kumbung_id)s::uuid)
-            ORDER BY
-              CASE
-                WHEN %(user_id)s::uuid IS NOT NULL
-                 AND k.id = (
-                   SELECT up.active_kumbung_id
-                   FROM user_preferences up
-                   WHERE up.user_id = %(user_id)s::uuid
-                   LIMIT 1
-                 ) THEN 0
-                ELSE 1
-              END,
-              CASE
-                WHEN %(user_id)s::uuid IS NOT NULL
-                 AND k.id = (
-                   SELECT uka.kumbung_id
-                   FROM user_kumbung_assignments uka
-                   WHERE uka.user_id = %(user_id)s::uuid
-                   ORDER BY uka.is_primary DESC, uka.assigned_at ASC
-                   LIMIT 1
-                 ) THEN 0
-                ELSE 1
-              END,
-              k.code ASC
-            LIMIT 1
-            """,
-            {"kumbung_id": kumbung_id, "user_id": user_id},
+        kumbung = await _resolve_or_create_active_kumbung_tx(
+            conn,
+            kumbung_id=kumbung_id,
+            user_id=user_id,
         )
-        kumbung = await cur.fetchone()
-        if not kumbung:
-            cur = await conn.execute(
-                """
-                INSERT INTO kumbungs (code, name, is_active)
-                VALUES ('A', 'Kumbung Blok A', TRUE)
-                ON CONFLICT (code) DO UPDATE SET is_active = TRUE
-                RETURNING id, code, name
-                """
-            )
-            kumbung = await cur.fetchone()
-        assert kumbung is not None
         target_kid = str(kumbung["id"])
 
         # 2. Find an existing batch specifically linked to this kumbung
@@ -285,6 +306,68 @@ async def upsert_kumbung_total_baglogs(
             "batch_id": batch_id,
             "batch_code": str(updated_batch["code"]),
             "total_kumbung_baglogs": int(updated_batch["total_baglog"]),
+        }
+
+    return await with_transaction(_tx)
+
+
+async def upsert_daily_check_target(
+    target: int,
+    date_str: str,
+    kumbung_id: str | None = None,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    """Set or update the daily self-check baglog target for today and user preference."""
+    now = datetime.now(timezone.utc)
+
+    async def _tx(conn) -> dict[str, Any]:
+        kumbung = await _resolve_or_create_active_kumbung_tx(
+            conn,
+            kumbung_id=kumbung_id,
+            user_id=user_id,
+        )
+        target_kid = str(kumbung["id"])
+
+        cur = await conn.execute(
+            """
+            INSERT INTO daily_inspections (kumbung_id, date, target, checked_count, created_at, updated_at)
+            VALUES (%(kid)s::uuid, %(date)s::date, %(target)s, 0, %(now)s, %(now)s)
+            ON CONFLICT (kumbung_id, date) DO UPDATE SET
+              target = EXCLUDED.target,
+              updated_at = EXCLUDED.updated_at
+            RETURNING target, checked_count
+            """,
+            {
+                "kid": target_kid,
+                "date": date_str,
+                "target": target,
+                "now": now,
+            },
+        )
+        di_row = await cur.fetchone()
+
+        if user_id:
+            await conn.execute(
+                """
+                INSERT INTO user_preferences (user_id, active_kumbung_id, daily_check_target, updated_at)
+                VALUES (%(uid)s::uuid, %(kid)s::uuid, %(target)s, %(now)s)
+                ON CONFLICT (user_id) DO UPDATE SET
+                  daily_check_target = EXCLUDED.daily_check_target,
+                  updated_at = EXCLUDED.updated_at
+                """,
+                {
+                    "uid": user_id,
+                    "kid": target_kid,
+                    "target": target,
+                    "now": now,
+                },
+            )
+
+        return {
+            "kumbung_id": target_kid,
+            "date": date_str,
+            "target": int(di_row["target"]) if di_row else target,
+            "checked": int(di_row["checked_count"]) if di_row else 0,
         }
 
     return await with_transaction(_tx)

@@ -23,12 +23,17 @@ class _FakeHomeRemoteDataSource extends HomeRemoteDataSource {
   int serverTotal;
   final int serverTreatable;
   final int serverDiscarded;
+  int serverSelfCheckChecked;
+  int serverSelfCheckTarget;
   int? lastPatchedTotal;
+  int? lastPatchedSelfCheckTarget;
 
   _FakeHomeRemoteDataSource({
     this.serverTotal = 1000,
     this.serverTreatable = 15,
     this.serverDiscarded = 5,
+    this.serverSelfCheckChecked = 20,
+    this.serverSelfCheckTarget = 100,
   }) : super(ApiClient(baseUrl: 'http://localhost:8000'));
 
   HomeSummary _build() {
@@ -50,7 +55,10 @@ class _FakeHomeRemoteDataSource extends HomeRemoteDataSource {
         'bisa_diobati': serverTreatable,
         'dibuang': serverDiscarded,
       },
-      selfCheck: const SelfCheckSummary(checked: 20, target: 100),
+      selfCheck: SelfCheckSummary(
+        checked: serverSelfCheckChecked,
+        target: serverSelfCheckTarget,
+      ),
       recentHarvests: const [],
     );
   }
@@ -66,6 +74,16 @@ class _FakeHomeRemoteDataSource extends HomeRemoteDataSource {
   }) async {
     lastPatchedTotal = totalBaglog;
     serverTotal = totalBaglog;
+    return _build();
+  }
+
+  @override
+  Future<HomeSummary> updateSelfCheckTarget({
+    required int target,
+    String? kumbungId,
+  }) async {
+    lastPatchedSelfCheckTarget = target;
+    serverSelfCheckTarget = target;
     return _build();
   }
 }
@@ -168,6 +186,96 @@ void main() {
       final localOnly = computeHistoryCycleCounts(items, onlyUnsyncedLocal: true);
       expect(localOnly.treatable, 1);
       expect(localOnly.discarded, 1);
+    });
+
+    test('countTodayHistoryChecks menghitung cek hari ini dari createdAt maupun when',
+        () {
+      final today = DateTime(2026, 12, 12, 14, 0);
+      final yesterday = DateTime(2026, 12, 11, 14, 0);
+      final items = [
+        HistoryItem(
+          id: 'scan-today',
+          name: 'Baglog Sehat',
+          badge: 'Sehat',
+          tone: 'success',
+          when: '12 Des, 14:00 WIB',
+          rack: '1-1-A-1',
+          col: 1,
+          category: HistorySectionCategory.recovered,
+          createdAt: today,
+        ),
+        HistoryItem(
+          id: 'manual-yesterday',
+          name: 'Green Mold',
+          badge: 'Bisa Diobati',
+          tone: 'warning',
+          when: '11 Des, 14:00 WIB',
+          rack: '1-1-A-2',
+          col: 2,
+          category: HistorySectionCategory.actionRequired,
+          createdAt: yesterday,
+        ),
+        const HistoryItem(
+          id: 'scan-hari-ini-fallback',
+          name: 'Black Mold',
+          badge: 'Harus Dibuang',
+          tone: 'danger',
+          when: 'Hari ini, 08:30',
+          rack: '1-1-A-3',
+          col: 3,
+          category: HistorySectionCategory.actionRequired,
+        ),
+      ];
+
+      expect(countTodayHistoryChecks(items, today: today), 2);
+      expect(
+        countTodayHistoryChecks(items, today: today, onlyUnsyncedLocal: true),
+        2,
+      );
+    });
+
+    test('HomeRemoteDataSource mengirim PATCH /api/v1/home/self-check-target',
+        () async {
+      String? patchedMethod;
+      int? patchedTarget;
+
+      final mockHttp = MockClient((req) async {
+        if (req.url.path == '/api/v1/home/self-check-target') {
+          patchedMethod = req.method;
+          final parsed = jsonDecode(req.body) as Map<String, dynamic>;
+          patchedTarget = (parsed['target'] as num).toInt();
+        }
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'date': '2026-12-12',
+              'today_kg': 0.0,
+              'today_income': 0,
+              'delta_pct': 0.0,
+              'kumbung_name': 'Kumbung Blok A',
+              'total_kumbung_baglogs': 1000,
+              'active_baglogs': 998,
+              'healthy_baglogs': 998,
+              'contaminated_baglogs': 2,
+              'baglog_breakdown': {'sehat': 998, 'bisa_diobati': 2, 'dibuang': 0},
+              'self_check': {'checked': 3, 'target': patchedTarget ?? 100},
+              'recent_harvests': [],
+            }
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final api = ApiClient(baseUrl: 'http://localhost:8000', client: mockHttp)
+        ..setToken('jwt-token');
+      final ds = HomeRemoteDataSource(api);
+
+      final updated = await ds.updateSelfCheckTarget(target: 50);
+      expect(patchedMethod, 'PATCH');
+      expect(patchedTarget, 50);
+      expect(updated.selfCheck.checked, 3);
+      expect(updated.selfCheck.target, 50);
     });
 
     test('HomeRemoteDataSource mengirim PATCH /api/v1/home/baglog-total', () async {
@@ -364,6 +472,67 @@ void main() {
       expect(find.text('500'), findsOneWidget);
       expect(find.text('499'), findsOneWidget);
       expect(find.text('99.8%'), findsOneWidget);
+      // Scan lokal hari ini juga menambah counter Pengecekan Mandiri Hari Ini (20 + 2 = 22)
+      expect(find.text('22 dari 100 baglog dicek'), findsOneWidget);
+      expect(find.text('22% Selesai'), findsOneWidget);
+    });
+
+    testWidgets('mengatur target pengecekan mandiri harian via modal memperbarui backend dan UI',
+        (tester) async {
+      final fakeDs = _FakeHomeRemoteDataSource(
+        serverTotal: 500,
+        serverTreatable: 0,
+        serverDiscarded: 0,
+        serverSelfCheckChecked: 10,
+        serverSelfCheckTarget: 100,
+      );
+      final fakeClient = ApiClient(baseUrl: 'http://localhost:8000')
+        ..setToken('test-jwt-token');
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            apiClientProvider.overrideWithValue(fakeClient),
+            authTokenProvider.overrideWith((ref) => 'test-jwt-token'),
+            harvestRepositoryProvider.overrideWithValue(
+              HarvestRepository(HarvestLocalDataSource()),
+            ),
+            homeRemoteDataSourceProvider.overrideWithValue(fakeDs),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: const Scaffold(body: HomeScreen()),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Target: 100'), findsOneWidget);
+      expect(find.text('10 dari 100 baglog dicek'), findsOneWidget);
+      expect(find.text('10% Selesai'), findsOneWidget);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('edit_self_check_target_button')),
+      );
+      await tester.tap(find.byKey(const Key('edit_self_check_target_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Atur Target Pengecekan Harian'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('self_check_target_input')),
+        '50',
+      );
+      await tester.pump();
+      expect(find.text('20% Selesai'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('save_self_check_target_button')));
+      await tester.pumpAndSettle();
+
+      expect(fakeDs.lastPatchedSelfCheckTarget, 50);
+      expect(find.text('Target: 50'), findsOneWidget);
+      expect(find.text('10 dari 50 baglog dicek'), findsOneWidget);
+      expect(find.text('20% Selesai'), findsOneWidget);
     });
   });
 }

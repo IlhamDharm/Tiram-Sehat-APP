@@ -181,6 +181,7 @@ class HomeSummary {
     required int totalKumbungBaglogs,
     required int treatable,
     required int discarded,
+    SelfCheckSummary? selfCheck,
   }) {
     final safeTotal = totalKumbungBaglogs < 0 ? 0 : totalKumbungBaglogs;
     final safeTreatable = treatable < 0 ? 0 : treatable;
@@ -206,9 +207,45 @@ class HomeSummary {
         'bisa_diobati': safeTreatable,
         'dibuang': safeDiscarded,
       },
-      selfCheck: selfCheck,
+      selfCheck: selfCheck ?? this.selfCheck,
       recentHarvests: recentHarvests,
       hasServerTotalField: true,
+      allKumbungsTotalIncome: allKumbungsTotalIncome,
+      allKumbungsTotalKg: allKumbungsTotalKg,
+      allKumbungsTodayIncome: allKumbungsTodayIncome,
+      kumbungIncomes: kumbungIncomes,
+    );
+  }
+
+  /// Returns a copy with updated daily self-check progress & target.
+  HomeSummary withSelfCheck({
+    required int checked,
+    required int target,
+  }) {
+    return HomeSummary(
+      date: date,
+      todayKg: todayKg,
+      todayIncome: todayIncome,
+      deltaPct: deltaPct,
+      kumbungId: kumbungId,
+      kumbungName: kumbungName,
+      batchId: batchId,
+      batchCode: batchCode,
+      totalKumbungBaglogs: totalKumbungBaglogs,
+      activeBaglogs: activeBaglogs,
+      healthyBaglogs: healthyBaglogs,
+      contaminatedBaglogs: contaminatedBaglogs,
+      baglogBreakdown: baglogBreakdown,
+      selfCheck: SelfCheckSummary(
+        checked: checked < 0 ? 0 : checked,
+        target: target < 1 ? 1 : target,
+      ),
+      recentHarvests: recentHarvests,
+      hasServerTotalField: hasServerTotalField,
+      allKumbungsTotalIncome: allKumbungsTotalIncome,
+      allKumbungsTotalKg: allKumbungsTotalKg,
+      allKumbungsTodayIncome: allKumbungsTodayIncome,
+      kumbungIncomes: kumbungIncomes,
     );
   }
 

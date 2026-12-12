@@ -50,3 +50,8 @@ class HomeSummaryResponse(BaseModel):
 class UpdateBaglogTotalRequest(BaseModel):
     total_baglog: int = Field(..., ge=0, le=1_000_000)
     kumbung_id: str | None = None
+
+
+class UpdateSelfCheckTargetRequest(BaseModel):
+    target: int = Field(..., ge=1, le=100_000)
+    kumbung_id: str | None = None

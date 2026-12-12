@@ -50,9 +50,45 @@ BaglogHistoryCounts computeHistoryCycleCounts(
   return BaglogHistoryCounts(treatable: treatable, discarded: discarded);
 }
 
+/// Menghitung jumlah pengecekan baglog (scan kamera & inspeksi manual) yang
+/// dilakukan pada hari ini dari daftar Riwayat.
+int countTodayHistoryChecks(
+  List<HistoryItem> items, {
+  DateTime? today,
+  bool onlyUnsyncedLocal = false,
+}) {
+  final refDay = today ?? DateTime.now();
+  var count = 0;
+
+  for (final item in items) {
+    if (onlyUnsyncedLocal &&
+        (!isLocalOnlyHistoryId(item.id) ||
+            OfflineSyncManager().isSyncedId(item.id))) {
+      continue;
+    }
+
+    final created = item.createdAt?.toLocal();
+    final isToday = created != null
+        ? (created.year == refDay.year &&
+            created.month == refDay.month &&
+            created.day == refDay.day)
+        : item.when.trim().toLowerCase().startsWith('hari ini');
+
+    if (isToday) {
+      count++;
+    }
+  }
+
+  return count;
+}
+
 /// Stok awal total baglog kumbung yang diinput manual saat mode offline /
 /// belum login / ketika server belum menyediakan field `total_kumbung_baglogs`.
 final localKumbungTotalProvider = StateProvider<int?>((ref) => null);
+
+/// Target pengecekan mandiri harian lokal (mode offline / belum login /
+/// ketika server belum menyediakan endpoint self-check-target).
+final localSelfCheckTargetProvider = StateProvider<int?>((ref) => null);
 
 final homeRemoteDataSourceProvider = Provider<HomeRemoteDataSource>((ref) {
   return HomeRemoteDataSource(ref.watch(apiClientProvider));
@@ -80,9 +116,25 @@ final homeSummaryProvider =
   final harvests = ref.watch(harvestListProvider);
   final historyItems = ref.watch(historyControllerProvider);
   final localTotal = ref.watch(localKumbungTotalProvider);
+  final localSelfCheckTarget = ref.watch(localSelfCheckTargetProvider);
 
   try {
     final base = await ref.watch(homeRemoteSummaryProvider.future);
+    final unsyncedTodayChecks = countTodayHistoryChecks(
+      historyItems,
+      onlyUnsyncedLocal: true,
+    );
+    final effectiveSelfCheckTarget = localSelfCheckTarget ??
+        (base.selfCheck.target > 0 ? base.selfCheck.target : 100);
+    final effectiveSelfCheckChecked =
+        base.selfCheck.checked + unsyncedTodayChecks;
+    final hasSelfCheckOverride = unsyncedTodayChecks > 0 ||
+        localSelfCheckTarget != null ||
+        base.selfCheck.target <= 0;
+    final updatedSelfCheck = SelfCheckSummary(
+      checked: effectiveSelfCheckChecked,
+      target: effectiveSelfCheckTarget,
+    );
 
     if (base.hasServerTotalField) {
       final unsyncedCounts = computeHistoryCycleCounts(
@@ -100,6 +152,13 @@ final homeSummaryProvider =
           totalKumbungBaglogs: effectiveTotal,
           treatable: treatable,
           discarded: discarded,
+          selfCheck: updatedSelfCheck,
+        );
+      }
+      if (hasSelfCheckOverride) {
+        return base.withSelfCheck(
+          checked: effectiveSelfCheckChecked,
+          target: effectiveSelfCheckTarget,
         );
       }
       return base;
@@ -112,6 +171,7 @@ final homeSummaryProvider =
       totalKumbungBaglogs: fallbackTotal,
       treatable: counts.treatable,
       discarded: counts.discarded,
+      selfCheck: updatedSelfCheck,
     );
   } catch (_) {
     // Fallback offline: gunakan data panen lokal jika ada, atau 0 jika belum ada transaksi
@@ -120,6 +180,8 @@ final homeSummaryProvider =
     final todayIncome = latest?.grossIncome ?? 0;
     final counts = computeHistoryCycleCounts(historyItems);
     final totalKumbung = localTotal ?? 0;
+    final todayChecks = countTodayHistoryChecks(historyItems);
+    final effectiveTarget = localSelfCheckTarget ?? 100;
 
     return HomeSummary(
       date: latest?.date ?? '-',
@@ -131,7 +193,10 @@ final homeSummaryProvider =
       healthyBaglogs: 0,
       contaminatedBaglogs: 0,
       baglogBreakdown: const {},
-      selfCheck: const SelfCheckSummary(checked: 0, target: 0),
+      selfCheck: SelfCheckSummary(
+        checked: todayChecks,
+        target: effectiveTarget,
+      ),
       recentHarvests: harvests
           .map((h) => RecentHarvest(
                 id: h.id,
@@ -188,6 +253,35 @@ class HomeCycleAction {
     }
 
     _ref.read(localKumbungTotalProvider.notifier).state = safeTotal;
+    _ref.invalidate(homeSummaryProvider);
+    return false;
+  }
+
+  /// Menyimpan target pengecekan mandiri harian (ke backend bila online & login,
+  /// atau disimpan ke state lokal bila offline).
+  /// Mengembalikan `true` jika berhasil tersinkronisasi ke server.
+  Future<bool> saveSelfCheckTarget({
+    required int target,
+    String? kumbungId,
+  }) async {
+    final safeTarget = target < 1 ? 1 : target;
+    final api = _ref.read(apiClientProvider);
+
+    if (api.hasToken) {
+      try {
+        await _ref.read(homeRepositoryProvider).updateSelfCheckTarget(
+              target: safeTarget,
+              kumbungId: kumbungId,
+            );
+        _ref.read(localSelfCheckTargetProvider.notifier).state = null;
+        refresh();
+        return true;
+      } catch (_) {
+        // Fallback ke penyimpanan lokal bila server tidak terjangkau / belum update.
+      }
+    }
+
+    _ref.read(localSelfCheckTargetProvider.notifier).state = safeTarget;
     _ref.invalidate(homeSummaryProvider);
     return false;
   }

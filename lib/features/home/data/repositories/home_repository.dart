@@ -19,4 +19,14 @@ class HomeRepository {
       kumbungId: kumbungId,
     );
   }
+
+  Future<HomeSummary> updateSelfCheckTarget({
+    required int target,
+    String? kumbungId,
+  }) async {
+    return await _remote.updateSelfCheckTarget(
+      target: target,
+      kumbungId: kumbungId,
+    );
+  }
 }

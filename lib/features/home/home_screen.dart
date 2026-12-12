@@ -127,6 +127,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
+  Future<void> _openEditSelfCheckTargetSheet(HomeSummary summary) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _EditSelfCheckTargetSheet(summary: summary),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<BottomNavTab>(activeTabProvider, (prev, next) {
@@ -215,6 +224,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   animation: _animation,
                   summary: summary,
                   onGoToScan: widget.onGoToScan,
+                  onEditTarget: () => _openEditSelfCheckTargetSheet(summary),
                 ),
               ],
             ),
@@ -1187,12 +1197,14 @@ class _SelfCheckCard extends StatelessWidget {
   final Animation<double> animation;
   final HomeSummary summary;
   final VoidCallback? onGoToScan;
+  final VoidCallback? onEditTarget;
 
   const _SelfCheckCard({
     super.key,
     required this.animation,
     required this.summary,
     this.onGoToScan,
+    this.onEditTarget,
   });
 
   @override
@@ -1204,12 +1216,40 @@ class _SelfCheckCard extends StatelessWidget {
     return SectionCard(
       icon: Icons.checklist_rounded,
       title: 'Pengecekan Mandiri Hari Ini',
-      trailing: Text(
-        'Target: $target',
-        style: GoogleFonts.plusJakartaSans(
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-          color: AppColors.primary800,
+      trailing: NeuSurface(
+        variant: NeuVariant.raised,
+        radius: AppRadius.pill,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: const Key('edit_self_check_target_button'),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            onTap: onEditTarget,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Target: $target',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary800,
+                    ),
+                  ),
+                  if (onEditTarget != null) ...[
+                    const SizedBox(width: 4),
+                    const Icon(
+                      Icons.edit_outlined,
+                      size: 14,
+                      color: AppColors.primary800,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ),
       ),
       children: Column(
@@ -1331,22 +1371,183 @@ class _SelfCheckCard extends StatelessWidget {
   }
 }
 
-// ─── Edit Kumbung Total Baglog Modal Sheet ───────────────────────────────────
+// ─── Shared Numeric Modal Sheet (Total Baglog & Target Harian) ─────────────
 
-class _EditKumbungTotalSheet extends ConsumerStatefulWidget {
+class _EditKumbungTotalSheet extends ConsumerWidget {
   final HomeSummary summary;
 
   const _EditKumbungTotalSheet({required this.summary});
 
   @override
-  ConsumerState<_EditKumbungTotalSheet> createState() =>
-      _EditKumbungTotalSheetState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final treatable = summary.treatableBaglogs;
+    final discarded = summary.discardedBaglogs;
+    return _HomeNumericInputSheet(
+      initialValue: summary.totalKumbungBaglogs,
+      minValue: 0,
+      stepAmount: 100,
+      quickPresets: const [500, 1000, 1240, 1500, 2000, 2500],
+      headerIcon: Icons.inventory_2_outlined,
+      title: 'Atur Total Baglog Kumbung',
+      subtitle: 'Input stok awal untuk ${summary.kumbungName}',
+      inputKey: const Key('total_baglog_input'),
+      saveButtonKey: const Key('save_kumbung_total_button'),
+      hintText: 'Contoh: 1240',
+      buttonLabel: 'Simpan Total Baglog',
+      validationErrorText: 'Masukkan angka jumlah baglog yang valid.',
+      onSave: (value) => ref
+          .read(homeCycleActionProvider)
+          .saveKumbungTotalBaglogs(
+            totalBaglog: value,
+            kumbungId: summary.kumbungId,
+          ),
+      formatSavedMessage: (value, synced) {
+        final formatted = _BaglogCard._fmtInt(value.toDouble());
+        return synced
+            ? 'Total baglog ${summary.kumbungName} diperbarui ($formatted baglog)'
+            : 'Total baglog disimpan lokal ($formatted baglog)';
+      },
+      previewBuilder: (total) {
+        final previewHealthy = (total - treatable - discarded).clamp(0, total);
+        final previewRatio = total > 0 ? (previewHealthy / total) * 100.0 : 0.0;
+        return [
+          _PreviewCalcRow(
+            label: 'Stok Awal Kumbung',
+            value: '${_BaglogCard._fmtInt(total.toDouble())} baglog',
+            valueColor: AppColors.textPrimary,
+          ),
+          const SizedBox(height: 6),
+          _PreviewCalcRow(
+            label: 'Bisa Diobati (dari Riwayat)',
+            value: '- ${_BaglogCard._fmtInt(treatable.toDouble())}',
+            valueColor: AppColors.warning500,
+          ),
+          const SizedBox(height: 6),
+          _PreviewCalcRow(
+            label: 'Afkir / Dibuang (dari Riwayat)',
+            value: '- ${_BaglogCard._fmtInt(discarded.toDouble())}',
+            valueColor: AppColors.danger600,
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Divider(height: 1, color: AppColors.surfaceInset),
+          ),
+          _PreviewCalcRow(
+            label: 'Total Baglog Aktif (Sehat Produksi)',
+            value:
+                '${_BaglogCard._fmtInt(previewHealthy.toDouble())} (${previewRatio.toStringAsFixed(1)}%)',
+            valueColor: AppColors.primary800,
+            isBold: true,
+          ),
+        ];
+      },
+    );
+  }
 }
 
-class _EditKumbungTotalSheetState
-    extends ConsumerState<_EditKumbungTotalSheet> {
-  static const _quickPresets = <int>[500, 1000, 1240, 1500, 2000, 2500];
+class _EditSelfCheckTargetSheet extends ConsumerWidget {
+  final HomeSummary summary;
 
+  const _EditSelfCheckTargetSheet({required this.summary});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final checked = summary.selfCheck.checked;
+    return _HomeNumericInputSheet(
+      initialValue: summary.selfCheck.target > 0 ? summary.selfCheck.target : 100,
+      minValue: 1,
+      stepAmount: 10,
+      quickPresets: const [25, 50, 100, 200, 500],
+      headerIcon: Icons.checklist_rounded,
+      title: 'Atur Target Pengecekan Harian',
+      subtitle: 'Target cek mandiri harian di ${summary.kumbungName}',
+      inputKey: const Key('self_check_target_input'),
+      saveButtonKey: const Key('save_self_check_target_button'),
+      hintText: 'Contoh: 100',
+      buttonLabel: 'Simpan Target Harian',
+      validationErrorText: 'Masukkan target harian minimal 1 baglog.',
+      onSave: (value) => ref
+          .read(homeCycleActionProvider)
+          .saveSelfCheckTarget(
+            target: value,
+            kumbungId: summary.kumbungId,
+          ),
+      formatSavedMessage: (value, synced) {
+        final formatted = _BaglogCard._fmtInt(value.toDouble());
+        return synced
+            ? 'Target harian diperbarui ($formatted baglog/hari)'
+            : 'Target harian disimpan lokal ($formatted baglog/hari)';
+      },
+      previewBuilder: (target) {
+        final pct = target > 0 ? ((checked / target) * 100).round() : 0;
+        return [
+          _PreviewCalcRow(
+            label: 'Sudah Dicek Hari Ini',
+            value: '${_BaglogCard._fmtInt(checked.toDouble())} baglog',
+            valueColor: AppColors.textPrimary,
+          ),
+          const SizedBox(height: 6),
+          _PreviewCalcRow(
+            label: 'Target Pengecekan Harian',
+            value: '${_BaglogCard._fmtInt(target.toDouble())} baglog',
+            valueColor: AppColors.primary800,
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Divider(height: 1, color: AppColors.surfaceInset),
+          ),
+          _PreviewCalcRow(
+            label: 'Estimasi Progres Hari Ini',
+            value: '$pct% Selesai',
+            valueColor: AppColors.primary800,
+            isBold: true,
+          ),
+        ];
+      },
+    );
+  }
+}
+
+class _HomeNumericInputSheet extends StatefulWidget {
+  final int initialValue;
+  final int minValue;
+  final int stepAmount;
+  final List<int> quickPresets;
+  final IconData headerIcon;
+  final String title;
+  final String subtitle;
+  final Key inputKey;
+  final Key saveButtonKey;
+  final String hintText;
+  final String buttonLabel;
+  final String validationErrorText;
+  final Future<bool> Function(int value) onSave;
+  final String Function(int value, bool synced) formatSavedMessage;
+  final List<Widget> Function(int value) previewBuilder;
+
+  const _HomeNumericInputSheet({
+    required this.initialValue,
+    required this.minValue,
+    required this.stepAmount,
+    required this.quickPresets,
+    required this.headerIcon,
+    required this.title,
+    required this.subtitle,
+    required this.inputKey,
+    required this.saveButtonKey,
+    required this.hintText,
+    required this.buttonLabel,
+    required this.validationErrorText,
+    required this.onSave,
+    required this.formatSavedMessage,
+    required this.previewBuilder,
+  });
+
+  @override
+  State<_HomeNumericInputSheet> createState() => _HomeNumericInputSheetState();
+}
+
+class _HomeNumericInputSheetState extends State<_HomeNumericInputSheet> {
   late final TextEditingController _controller;
   bool _isSaving = false;
   String? _errorText;
@@ -1354,9 +1555,8 @@ class _EditKumbungTotalSheetState
   @override
   void initState() {
     super.initState();
-    final initial = widget.summary.totalKumbungBaglogs;
     _controller = TextEditingController(
-      text: initial > 0 ? initial.toString() : '',
+      text: widget.initialValue > 0 ? widget.initialValue.toString() : '',
     );
   }
 
@@ -1366,10 +1566,10 @@ class _EditKumbungTotalSheetState
     super.dispose();
   }
 
-  int get _parsedTotal => int.tryParse(_controller.text.trim()) ?? 0;
+  int get _parsedValue => int.tryParse(_controller.text.trim()) ?? 0;
 
-  void _setTotal(int value) {
-    final safe = value < 0 ? 0 : value;
+  void _setValue(int value) {
+    final safe = value < widget.minValue ? widget.minValue : value;
     _controller.text = safe.toString();
     _controller.selection = TextSelection.fromPosition(
       TextPosition(offset: _controller.text.length),
@@ -1380,8 +1580,8 @@ class _EditKumbungTotalSheetState
   Future<void> _submit() async {
     final raw = _controller.text.trim();
     final parsed = int.tryParse(raw);
-    if (parsed == null || parsed < 0) {
-      setState(() => _errorText = 'Masukkan angka jumlah baglog yang valid.');
+    if (parsed == null || parsed < widget.minValue) {
+      setState(() => _errorText = widget.validationErrorText);
       return;
     }
 
@@ -1390,22 +1590,15 @@ class _EditKumbungTotalSheetState
       _errorText = null;
     });
 
-    final synced =
-        await ref.read(homeCycleActionProvider).saveKumbungTotalBaglogs(
-              totalBaglog: parsed,
-              kumbungId: widget.summary.kumbungId,
-            );
+    final synced = await widget.onSave(parsed);
 
     if (!mounted) return;
     Navigator.of(context).pop();
 
-    final formatted = _BaglogCard._fmtInt(parsed.toDouble());
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          synced
-              ? 'Total baglog ${widget.summary.kumbungName} diperbarui ($formatted baglog)'
-              : 'Total baglog disimpan lokal ($formatted baglog)',
+          widget.formatSavedMessage(parsed, synced),
           style: GoogleFonts.plusJakartaSans(
             fontSize: 13,
             fontWeight: FontWeight.w500,
@@ -1424,11 +1617,7 @@ class _EditKumbungTotalSheetState
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final total = _parsedTotal;
-    final treatable = widget.summary.treatableBaglogs;
-    final discarded = widget.summary.discardedBaglogs;
-    final previewHealthy = (total - treatable - discarded).clamp(0, total);
-    final previewRatio = total > 0 ? (previewHealthy / total) * 100.0 : 0.0;
+    final current = _parsedValue;
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
@@ -1470,8 +1659,8 @@ class _EditKumbungTotalSheetState
                       color: AppColors.primary100,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(
-                      Icons.inventory_2_outlined,
+                    child: Icon(
+                      widget.headerIcon,
                       color: AppColors.primary800,
                       size: 22,
                     ),
@@ -1482,7 +1671,7 @@ class _EditKumbungTotalSheetState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Atur Total Baglog Kumbung',
+                          widget.title,
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 17,
                             fontWeight: FontWeight.w700,
@@ -1490,7 +1679,7 @@ class _EditKumbungTotalSheetState
                           ),
                         ),
                         Text(
-                          'Input stok awal untuk ${widget.summary.kumbungName}',
+                          widget.subtitle,
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 12,
                             color: AppColors.textSecondary,
@@ -1513,7 +1702,7 @@ class _EditKumbungTotalSheetState
                   children: [
                     Expanded(
                       child: TextField(
-                        key: const Key('total_baglog_input'),
+                        key: widget.inputKey,
                         controller: _controller,
                         keyboardType: TextInputType.number,
                         inputFormatters: [
@@ -1527,7 +1716,7 @@ class _EditKumbungTotalSheetState
                         ),
                         decoration: InputDecoration(
                           border: InputBorder.none,
-                          hintText: 'Contoh: 1240',
+                          hintText: widget.hintText,
                           hintStyle: GoogleFonts.plusJakartaSans(
                             fontSize: 18,
                             color: AppColors.textMuted,
@@ -1543,16 +1732,16 @@ class _EditKumbungTotalSheetState
                     ),
                     const SizedBox(width: 8),
                     IconButton(
-                      onPressed: () => _setTotal(_parsedTotal - 100),
+                      onPressed: () => _setValue(current - widget.stepAmount),
                       icon: const Icon(Icons.remove_circle_outline_rounded),
                       color: AppColors.primary800,
-                      tooltip: '-100',
+                      tooltip: '-${widget.stepAmount}',
                     ),
                     IconButton(
-                      onPressed: () => _setTotal(_parsedTotal + 100),
+                      onPressed: () => _setValue(current + widget.stepAmount),
                       icon: const Icon(Icons.add_circle_outline_rounded),
                       color: AppColors.primary800,
-                      tooltip: '+100',
+                      tooltip: '+${widget.stepAmount}',
                     ),
                   ],
                 ),
@@ -1572,12 +1761,12 @@ class _EditKumbungTotalSheetState
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: _quickPresets.map((preset) {
-                  final selected = total == preset;
+                children: widget.quickPresets.map((preset) {
+                  final selected = current == preset;
                   return AppChip(
                     label: _BaglogCard._fmtInt(preset.toDouble()),
                     selected: selected,
-                    onPress: () => _setTotal(preset),
+                    onPress: () => _setValue(preset),
                   );
                 }).toList(),
               ),
@@ -1587,42 +1776,13 @@ class _EditKumbungTotalSheetState
                 radius: AppRadius.tile,
                 padding: const EdgeInsets.all(AppSpacing.s4),
                 child: Column(
-                  children: [
-                    _PreviewCalcRow(
-                      label: 'Stok Awal Kumbung',
-                      value: '${_BaglogCard._fmtInt(total.toDouble())} baglog',
-                      valueColor: AppColors.textPrimary,
-                    ),
-                    const SizedBox(height: 6),
-                    _PreviewCalcRow(
-                      label: 'Bisa Diobati (dari Riwayat)',
-                      value: '- ${_BaglogCard._fmtInt(treatable.toDouble())}',
-                      valueColor: AppColors.warning500,
-                    ),
-                    const SizedBox(height: 6),
-                    _PreviewCalcRow(
-                      label: 'Afkir / Dibuang (dari Riwayat)',
-                      value: '- ${_BaglogCard._fmtInt(discarded.toDouble())}',
-                      valueColor: AppColors.danger600,
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Divider(height: 1, color: AppColors.surfaceInset),
-                    ),
-                    _PreviewCalcRow(
-                      label: 'Total Baglog Aktif (Sehat Produksi)',
-                      value:
-                          '${_BaglogCard._fmtInt(previewHealthy.toDouble())} (${previewRatio.toStringAsFixed(1)}%)',
-                      valueColor: AppColors.primary800,
-                      isBold: true,
-                    ),
-                  ],
+                  children: widget.previewBuilder(current),
                 ),
               ),
               const SizedBox(height: AppSpacing.s4),
               ActionButton(
-                key: const Key('save_kumbung_total_button'),
-                label: _isSaving ? 'Menyimpan...' : 'Simpan Total Baglog',
+                key: widget.saveButtonKey,
+                label: _isSaving ? 'Menyimpan...' : widget.buttonLabel,
                 icon: Icons.check_rounded,
                 variant: ActionVariant.primary,
                 fullWidth: true,

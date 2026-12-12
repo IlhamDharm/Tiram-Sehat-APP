@@ -8,7 +8,10 @@ from fastapi import APIRouter, Depends, Query
 from app.core.deps import get_current_user_id, get_optional_user_claims
 from app.core.exceptions import success_response
 from app.modules.home import service
-from app.modules.home.schemas import UpdateBaglogTotalRequest
+from app.modules.home.schemas import (
+    UpdateBaglogTotalRequest,
+    UpdateSelfCheckTargetRequest,
+)
 
 router = APIRouter()
 
@@ -36,4 +39,14 @@ async def update_baglog_total(
 ):
     """Set or update the manual total baglog stock for the user's active kumbung."""
     summary = await service.update_baglog_total(payload, user_id=user_id)
+    return success_response(summary.model_dump())
+
+
+@router.patch("/self-check-target")
+async def update_self_check_target(
+    payload: UpdateSelfCheckTargetRequest,
+    user_id: str = Depends(get_current_user_id),
+):
+    """Set or update the daily self-check baglog target for the active kumbung."""
+    summary = await service.update_self_check_target(payload, user_id=user_id)
     return success_response(summary.model_dump())
