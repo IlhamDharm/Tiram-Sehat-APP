@@ -33,6 +33,26 @@ class _FeatureTourOverlayState extends State<FeatureTourOverlay> {
   Rect? _previousRect;
   bool _isResolving = true;
   int _measureRequestId = 0;
+  double _initialScrollOffset = 0.0;
+  double _targetOverflowHeight = 0.0;
+  bool _hasInnerScrollable = false;
+
+  ScrollableState? _findDescendantScrollable(BuildContext root) {
+    ScrollableState? found;
+    void visitor(Element element) {
+      if (found != null) return;
+      if (element is StatefulElement && element.state is ScrollableState) {
+        found = element.state as ScrollableState;
+        return;
+      }
+      element.visitChildren(visitor);
+    }
+
+    if (root is Element && root.mounted) {
+      root.visitChildren(visitor);
+    }
+    return found;
+  }
 
   TourStep get _currentStep => widget.steps[_currentIndex];
 
@@ -73,9 +93,11 @@ class _FeatureTourOverlayState extends State<FeatureTourOverlay> {
 
     if (Scrollable.maybeOf(targetContext) != null) {
       try {
+        final renderObj = targetContext.findRenderObject();
+        final isTall = renderObj is RenderBox && renderObj.hasSize && renderObj.size.height > 280;
         await Scrollable.ensureVisible(
           targetContext,
-          alignment: 0.35,
+          alignment: isTall ? 0.08 : 0.35,
           duration: const Duration(milliseconds: 260),
           curve: Curves.easeOutCubic,
         );
@@ -101,11 +123,57 @@ class _FeatureTourOverlayState extends State<FeatureTourOverlay> {
       return;
     }
 
+    final targetCtx = step.targetKey.currentContext;
+    final innerScrollable = (targetCtx != null && targetCtx.mounted)
+        ? _findDescendantScrollable(targetCtx)
+        : null;
+    final scrollable = (targetCtx != null && targetCtx.mounted)
+        ? Scrollable.maybeOf(targetCtx)
+        : null;
+    final renderBox = (targetCtx != null && targetCtx.mounted)
+        ? targetCtx.findRenderObject()
+        : null;
+    final fullHeight = (renderBox is RenderBox && renderBox.hasSize)
+        ? renderBox.size.height
+        : measured.height;
+    final overflow = (fullHeight - measured.height).clamp(0.0, fullHeight);
+
     setState(() {
       _previousRect = _targetRect ?? measured;
       _targetRect = measured;
+      _initialScrollOffset = scrollable?.position.pixels ?? 0.0;
+      _targetOverflowHeight = overflow;
+      _hasInnerScrollable = innerScrollable != null;
       _isResolving = false;
     });
+  }
+
+  void _handleSpotlightDrag(double deltaDy) {
+    final targetCtx = _currentStep.targetKey.currentContext;
+    if (targetCtx == null || !targetCtx.mounted) return;
+
+    final innerScrollable = _findDescendantScrollable(targetCtx);
+    if (innerScrollable != null) {
+      final pos = innerScrollable.position;
+      final nextOffset =
+          (pos.pixels - deltaDy).clamp(pos.minScrollExtent, pos.maxScrollExtent);
+      if (nextOffset != pos.pixels) {
+        pos.jumpTo(nextOffset);
+      }
+      return;
+    }
+
+    if (_targetOverflowHeight <= 0) return;
+    final scrollable = Scrollable.maybeOf(targetCtx);
+    if (scrollable == null) return;
+    final pos = scrollable.position;
+    final maxAllowed =
+        (_initialScrollOffset + _targetOverflowHeight).clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    final minAllowed = _initialScrollOffset.clamp(pos.minScrollExtent, maxAllowed);
+    final nextOffset = (pos.pixels - deltaDy).clamp(minAllowed, maxAllowed);
+    if (nextOffset != pos.pixels) {
+      pos.jumpTo(nextOffset);
+    }
   }
 
   Rect? _measureTargetRect(TourStep step) {
@@ -121,12 +189,17 @@ class _FeatureTourOverlayState extends State<FeatureTourOverlay> {
         : renderObject.localToGlobal(Offset.zero);
 
     final rawRect = topLeft & renderObject.size;
+    final screenHeight = MediaQuery.of(context).size.height;
+    final maxHighlightHeight = (screenHeight * 0.38).clamp(180.0, 320.0);
+    final effectiveBottom = rawRect.height > maxHighlightHeight
+        ? rawRect.top + maxHighlightHeight
+        : rawRect.bottom;
     final pad = step.highlightPadding;
     return Rect.fromLTRB(
       rawRect.left - pad.left,
       rawRect.top - pad.top,
       rawRect.right + pad.right,
-      rawRect.bottom + pad.bottom,
+      effectiveBottom + pad.bottom,
     );
   }
 
@@ -180,6 +253,18 @@ class _FeatureTourOverlayState extends State<FeatureTourOverlay> {
                     },
                   ),
           ),
+          if (rect != null &&
+              !_isResolving &&
+              (_hasInnerScrollable || _targetOverflowHeight > 0))
+            Positioned.fromRect(
+              rect: rect,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {},
+                onVerticalDragUpdate: (details) =>
+                    _handleSpotlightDrag(details.delta.dy),
+              ),
+            ),
           if (rect != null && !_isResolving)
             _buildPositionedTooltip(
               step: step,
@@ -221,8 +306,15 @@ class _FeatureTourOverlayState extends State<FeatureTourOverlay> {
         placeBelow = spaceBelow >= 260 || spaceBelow >= spaceAbove;
     }
 
+    final double totalSafeHeight =
+        (screenSize.height - safeTop - safeBottom).clamp(200.0, screenSize.height);
     final double selectedSpace = placeBelow ? spaceBelow : spaceAbove;
-    final double maxAvailableHeight = selectedSpace.clamp(168.0, 380.0);
+    // Pastikan kartu panduan selalu cukup tinggi agar judul & deskripsi tidak terpotong
+    // meski elemen target (seperti kartu SOP panjang) memenuhi sebagian besar layar.
+    final double minComfortableHeight = totalSafeHeight.clamp(200.0, 270.0);
+    final double maxTooltipHeight = totalSafeHeight.clamp(240.0, 380.0);
+    final double maxAvailableHeight =
+        selectedSpace.clamp(minComfortableHeight, maxTooltipHeight);
 
     final double? top = placeBelow
         ? (targetRect.bottom + gap).clamp(
@@ -435,6 +527,7 @@ class _TourTooltipCard extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 TextButton(
                   key: const ValueKey('tour_skip_button'),
@@ -442,7 +535,7 @@ class _TourTooltipCard extends StatelessWidget {
                   style: TextButton.styleFrom(
                     foregroundColor: AppColors.textMuted,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
+                      horizontal: 8,
                       vertical: 8,
                     ),
                     minimumSize: const Size(0, 36),
@@ -455,61 +548,66 @@ class _TourTooltipCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Spacer(),
-                if (onBack != null) ...[
-                  Flexible(
-                    child: OutlinedButton(
-                      key: const ValueKey('tour_back_button'),
-                      onPressed: onBack,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primary800,
-                        side: const BorderSide(color: AppColors.surfaceInset),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
-                        minimumSize: const Size(0, 38),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: Text(
-                        'Kembali',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
+                const SizedBox(width: 8),
                 Flexible(
-                  child: FilledButton(
-                    key: const ValueKey('tour_next_button'),
-                    onPressed: onNext,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.primary800,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      minimumSize: const Size(0, 38),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: Text(
-                      isLast ? 'Selesai' : 'Lanjut',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (onBack != null) ...[
+                          OutlinedButton(
+                            key: const ValueKey('tour_back_button'),
+                            onPressed: onBack,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.primary800,
+                              side: const BorderSide(color: AppColors.surfaceInset),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              minimumSize: const Size(0, 38),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: Text(
+                              'Kembali',
+                              maxLines: 1,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        FilledButton(
+                          key: const ValueKey('tour_next_button'),
+                          onPressed: onNext,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.primary800,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            minimumSize: const Size(0, 38),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: Text(
+                            isLast ? 'Selesai' : 'Lanjut',
+                            maxLines: 1,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

@@ -528,7 +528,7 @@ class ScanApiService {
       tone = 'success';
       category = HistorySectionCategory.recovered;
       status = 'Miselium Kembali Merambat Aktif';
-      actionLabel = 'Arsipkan Temuan';
+      actionLabel = null;
     } else if (statusCode == 'archived') {
       if (severityStr == 'healthy') {
         badge = 'Sehat';
@@ -536,11 +536,17 @@ class ScanApiService {
         category = HistorySectionCategory.recovered;
         status = 'Baglog dalam kondisi sehat produktif';
         actionLabel = null;
-      } else {
-        badge = 'Tersanitasi';
-        tone = 'warning';
+      } else if (severityStr == 'must_discard') {
+        badge = 'Telah Dibuang';
+        tone = 'danger';
         category = HistorySectionCategory.archived;
-        status = 'Status: Terarsip';
+        status = 'Status: Baglog telah dimusnahkan';
+        actionLabel = null;
+      } else {
+        badge = 'Selesai Diobati';
+        tone = 'success';
+        category = HistorySectionCategory.recovered;
+        status = 'Miselium Kembali Merambat Aktif';
         actionLabel = null;
       }
     } else if (severityStr == 'must_discard') {
@@ -554,7 +560,7 @@ class ScanApiService {
       tone = 'success';
       category = HistorySectionCategory.recovered;
       status = 'Miselium Kembali Merambat Aktif';
-      actionLabel = 'Arsipkan Temuan';
+      actionLabel = null;
     } else if (severityStr == 'healthy') {
       badge = 'Sehat';
       tone = 'success';

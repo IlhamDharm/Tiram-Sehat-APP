@@ -40,7 +40,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   DateTime? _selectedDate;
-  bool _isArchivedOpen = true;
 
   late final FeatureTourController _tourController;
   final GlobalKey _searchBarKey = GlobalKey();
@@ -387,22 +386,27 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               }),
             ],
 
-            // 6. Bagian Riwayat Terarsip
+            // 6. Bagian Baglog Telah Dibuang
             if (archivedItems.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.s2),
-              _buildArchivedHeader(),
-              if (_isArchivedOpen) ...[
-                const SizedBox(height: AppSpacing.s3),
-                ...archivedItems.map((item) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.s3),
-                    child: HistoryArchivedCard(
-                      item: item,
-                      onTap: () => _openDetail(item),
-                    ),
-                  );
-                }),
-              ],
+              _buildSectionHeader(
+                icon: Icons.delete_sweep_outlined,
+                title: 'Baglog Telah Dibuang (${archivedItems.length} Baglog)',
+                trailingBadge: StatusBadge(
+                  label: '${archivedItems.length} Dibuang',
+                  tone: StatusTone.danger,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s3),
+              ...archivedItems.map((item) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.s3),
+                  child: HistoryArchivedCard(
+                    item: item,
+                    onTap: () => _openDetail(item),
+                  ),
+                );
+              }),
             ],
 
             const SizedBox(height: AppSpacing.s3),
@@ -436,7 +440,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               ),
               const SizedBox(height: 3),
               Text(
-                'Arsip inspeksi kamera & diagnosis on-device',
+                'Riwayat inspeksi kamera & diagnosis on-device',
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w400,
@@ -835,52 +839,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         const SizedBox(width: 8),
         trailingBadge,
       ],
-    );
-  }
-
-  Widget _buildArchivedHeader() {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() => _isArchivedOpen = !_isArchivedOpen),
-      child: Row(
-        children: [
-          Container(
-            width: 26,
-            height: 26,
-            decoration: const BoxDecoration(
-              color: AppColors.primary100,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.inventory_2_outlined,
-              color: AppColors.primary600,
-              size: 16,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Riwayat Terarsip',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 15.5,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            _isArchivedOpen ? 'Tutup arsip' : 'Klik untuk buka',
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ],
-      ),
     );
   }
 

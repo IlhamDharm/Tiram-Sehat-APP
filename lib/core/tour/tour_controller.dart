@@ -28,7 +28,7 @@ final tourReplaySignalProvider = StateProvider<int>((ref) => 0);
 /// waktu serta mengelola skip/complete/replay dan pembersihan overlay.
 final featureTourControllerProvider = Provider<FeatureTourController>((ref) {
   final controller = FeatureTourController(ref);
-  ref.onDispose(controller.dismissActiveTour);
+  ref.onDispose(controller.dispose);
   return controller;
 });
 
@@ -37,6 +37,7 @@ class FeatureTourController {
 
   OverlayEntry? _activeEntry;
   TourId? _activeTourId;
+  final ValueNotifier<TourId?> activeTourNotifier = ValueNotifier<TourId?>(null);
   ModalRoute<dynamic>? _attachedRoute;
   LocalHistoryEntry? _localHistoryEntry;
   bool _isDismissingProgrammatically = false;
@@ -132,6 +133,7 @@ class FeatureTourController {
 
     _activeEntry = entry;
     _activeTourId = tourId;
+    activeTourNotifier.value = tourId;
     _isPreparing = false;
 
     // Daftarkan LocalHistoryEntry agar tombol Back Android menutup panduan.
@@ -215,8 +217,16 @@ class FeatureTourController {
     final entry = _activeEntry;
     _activeEntry = null;
     _activeTourId = null;
+    if (activeTourNotifier.value != null) {
+      activeTourNotifier.value = null;
+    }
     if (entry != null && entry.mounted) {
       entry.remove();
     }
+  }
+
+  void dispose() {
+    dismissActiveTour();
+    activeTourNotifier.dispose();
   }
 }

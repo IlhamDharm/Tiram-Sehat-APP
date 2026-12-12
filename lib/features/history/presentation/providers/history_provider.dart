@@ -184,12 +184,11 @@ class HistoryController extends StateNotifier<List<HistoryItem>> {
     state = [item, ...state];
   }
 
-  /// Menandai tindakan lanjut selesai. Temuan yang harus dibuang berpindah ke
-  /// arsip; temuan yang bisa diobati berpindah ke bagian pulih.
+  /// Menandai tindakan lanjut selesai. Temuan yang harus dibuang ditandai
+  /// telah dibuang; temuan yang bisa diobati berpindah ke bagian pulih.
   Future<void> markHandled(HistoryItem item) async {
-    final shouldArchive = item.badge == 'Harus Dibuang';
-    final isAlreadyRecovered =
-        item.category == HistorySectionCategory.recovered;
+    final shouldDiscard = item.badge == 'Harus Dibuang';
+    if (item.category == HistorySectionCategory.recovered) return;
 
     final String nextBadge;
     final String nextTone;
@@ -197,18 +196,12 @@ class HistoryController extends StateNotifier<List<HistoryItem>> {
     final String nextStatus;
     final String remoteStatus;
 
-    if (shouldArchive) {
+    if (shouldDiscard) {
       nextBadge = 'Telah Dibuang';
       nextTone = 'danger';
       nextCategory = HistorySectionCategory.archived;
       nextStatus = 'Status: Baglog telah dimusnahkan';
       remoteStatus = 'discarded';
-    } else if (isAlreadyRecovered) {
-      nextBadge = 'Tersanitasi';
-      nextTone = 'success';
-      nextCategory = HistorySectionCategory.archived;
-      nextStatus = 'Status: Diarsipkan';
-      remoteStatus = 'archived';
     } else {
       nextBadge = 'Selesai Diobati';
       nextTone = 'success';

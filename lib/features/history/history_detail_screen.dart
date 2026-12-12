@@ -345,15 +345,37 @@ class _HistoryDetailScreenState extends ConsumerState<HistoryDetailScreen> {
                               color: AppColors.textMuted,
                             ),
                           ),
-                          children: StepList(
-                            steps: item.steps
-                                .map(
-                                  (s) => StepItem(
-                                    title: s.title,
-                                    description: s.description,
+                          children: ValueListenableBuilder<TourId?>(
+                            valueListenable: _tourController.activeTourNotifier,
+                            builder: (context, activeTour, _) {
+                              final stepList = StepList(
+                                steps: item.steps
+                                    .map(
+                                      (s) => StepItem(
+                                        title: s.title,
+                                        description: s.description,
+                                      ),
+                                    )
+                                    .toList(),
+                              );
+                              if (activeTour != TourId.historyDetail) {
+                                return stepList;
+                              }
+                              return ConstrainedBox(
+                                constraints: const BoxConstraints(maxHeight: 230),
+                                child: Scrollbar(
+                                  thumbVisibility: item.steps.length > 2,
+                                  child: SingleChildScrollView(
+                                    primary: false,
+                                    physics: const BouncingScrollPhysics(),
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(right: 6),
+                                      child: stepList,
+                                    ),
                                   ),
-                                )
-                                .toList(),
+                                ),
+                              );
+                            },
                           ),
                         ),
                       ),
