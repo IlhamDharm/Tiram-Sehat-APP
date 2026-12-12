@@ -169,7 +169,7 @@ class HistoryController extends StateNotifier<List<HistoryItem>> {
       confidenceScore: result.confidence <= 1.0
           ? result.confidence * 100.0
           : result.confidence,
-      infectionLocation: result.infectionLocation,
+      infectionLocation: null,
       steps: result.steps,
       createdAt: DateTime.now(),
       isManual: false,

@@ -211,7 +211,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       if (mounted) {
         setState(() {
           _isInitializing = false;
-          _cameraError = _mapCameraErrorCode(e.code, e.description);
+          _cameraError = _mapCameraErrorCode(e.code);
         });
       }
     } catch (e) {
@@ -226,16 +226,19 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     }
   }
 
-  String _mapCameraErrorCode(String code, String? description) {
+  String _mapCameraErrorCode(String code) {
     switch (code) {
       case 'CameraAccessDenied':
       case 'CameraAccessDeniedWithoutPrompt':
         return 'Izin akses kamera belum diberikan. Harap aktifkan izin kamera di Pengaturan perangkat Anda.';
       case 'CameraAccessRestricted':
         return 'Akses kamera dibatasi oleh kebijakan keamanan perangkat.';
+      case 'cameraAccess':
+      case 'CameraAccess':
+      case 'CameraNotReadable':
+        return 'Kamera tidak dapat diakses karena kendala perangkat keras. Pastikan kamera tidak sedang dipakai aplikasi lain, lalu coba lagi.';
       default:
-        return description ??
-            'Kamera belum dapat digunakan ($code). Pastikan kamera tidak sedang dipakai aplikasi lain.';
+        return 'Kamera belum dapat digunakan ($code). Pastikan kamera tidak sedang dipakai aplikasi lain, lalu coba lagi.';
     }
   }
 
@@ -491,7 +494,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
           diagnosisName: activeResult.diagnosisName,
           scientificName: activeResult.scientificName,
           confidenceScore: activeResult.confidence,
-          infectionLocation: activeResult.infectionLocation,
+          infectionLocation: activeResult.infectionLocation.trim().isNotEmpty
+              ? activeResult.infectionLocation.trim()
+              : null,
           severity: severityStr,
           steps: activeResult.steps,
           mlLabel: activeResult.mlLabel,
