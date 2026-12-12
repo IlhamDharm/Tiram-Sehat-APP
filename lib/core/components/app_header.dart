@@ -90,17 +90,27 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                     key: kumbungSwitcherKey,
                     onTap: onKumbungTap,
                     child: Container(
-                      width: 38,
                       height: 38,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
                       decoration: BoxDecoration(
                         color: AppColors.primary100,
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.home_work_rounded,
-                        size: 20,
-                        color: AppColors.primary800,
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.home_work_rounded,
+                            size: 19,
+                            color: AppColors.primary800,
+                          ),
+                          SizedBox(width: 2),
+                          Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 17,
+                            color: AppColors.primary800,
+                          ),
+                        ],
                       ),
                     ),
                   ),

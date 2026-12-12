@@ -614,6 +614,7 @@ class _IncomeCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(width: AppSpacing.s3),
                 NeuSurface(
                   variant: NeuVariant.raised,
                   radius: 16,

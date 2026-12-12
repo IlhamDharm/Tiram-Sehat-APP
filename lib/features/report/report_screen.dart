@@ -1215,19 +1215,6 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
     return SectionCard(
       icon: Icons.eco_rounded,
       title: 'Tingkat Keberhasilan Panen',
-      trailing: Container(
-        width: 36,
-        height: 36,
-        decoration: const BoxDecoration(
-          color: AppColors.primary100,
-          shape: BoxShape.circle,
-        ),
-        child: const Icon(
-          Icons.spa_rounded,
-          color: AppColors.primary600,
-          size: 20,
-        ),
-      ),
       children: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
