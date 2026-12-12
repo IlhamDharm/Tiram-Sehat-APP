@@ -630,17 +630,6 @@ class _ManualInspectionScreenState
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.s3),
-          Text(
-            'Kode lokasi: ${_location?.code ?? '${activeKumbung.number}-2-A-4'}',
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: _location != null
-                  ? AppColors.primary800
-                  : AppColors.textMuted,
-            ),
-          ),
           if (_showLocationError) ...[
             const SizedBox(height: 6),
             Text(
@@ -913,16 +902,6 @@ class _ManualInspectionScreenState
                   activeColor: AppColors.danger600,
                   onTap: () =>
                       setState(() => _severity = ScanSeverity.mustDiscard),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.s2),
-              Expanded(
-                child: _SeverityOption(
-                  label: 'Sehat',
-                  icon: Icons.eco_rounded,
-                  selected: _severity == ScanSeverity.healthy,
-                  activeColor: AppColors.primary600,
-                  onTap: () => setState(() => _severity = ScanSeverity.healthy),
                 ),
               ),
             ],

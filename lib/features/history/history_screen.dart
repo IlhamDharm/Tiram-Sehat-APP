@@ -22,6 +22,7 @@ enum HistoryFilterType {
   all,
   actionRequired,
   mustDiscard,
+  healthy,
 }
 
 /// Layar Riwayat Deteksi Baglog (Anggota D)
@@ -209,6 +210,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
     // Saring per kategori dan filter aktif
     final actionItems = filtered.where((item) {
+      if (_selectedFilter == HistoryFilterType.healthy) return false;
       if (item.category != HistorySectionCategory.actionRequired) return false;
       if (_selectedFilter == HistoryFilterType.mustDiscard) {
         return item.badge == 'Harus Dibuang';
@@ -217,19 +219,28 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     }).toList();
 
     final treatedItems = filtered.where((item) {
-      if (_selectedFilter == HistoryFilterType.mustDiscard) return false;
+      if (_selectedFilter == HistoryFilterType.mustDiscard ||
+          _selectedFilter == HistoryFilterType.healthy) {
+        return false;
+      }
       return item.category == HistorySectionCategory.recovered &&
           item.badge != 'Sehat';
     }).toList();
 
     final healthyItems = filtered.where((item) {
-      if (_selectedFilter != HistoryFilterType.all) return false;
+      if (_selectedFilter != HistoryFilterType.all &&
+          _selectedFilter != HistoryFilterType.healthy) {
+        return false;
+      }
       return item.category == HistorySectionCategory.recovered &&
           item.badge == 'Sehat';
     }).toList();
 
     final archivedItems = filtered.where((item) {
-      if (_selectedFilter == HistoryFilterType.actionRequired) return false;
+      if (_selectedFilter == HistoryFilterType.actionRequired ||
+          _selectedFilter == HistoryFilterType.healthy) {
+        return false;
+      }
       if (_selectedFilter == HistoryFilterType.mustDiscard) {
         return item.badge == 'Telah Dibuang';
       }
@@ -244,6 +255,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final countDiscard = items
         .where((item) =>
             item.badge == 'Harus Dibuang' || item.badge == 'Telah Dibuang')
+        .length;
+    final countHealthy = items
+        .where((item) =>
+            item.category == HistorySectionCategory.recovered &&
+            item.badge == 'Sehat')
         .length;
 
     return RefreshIndicator(
@@ -289,7 +305,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             // 3. Filter Chips Horizontal
             KeyedSubtree(
               key: _filterChipsKey,
-              child: _buildFilterChips(countAll, countAction, countDiscard),
+              child: _buildFilterChips(
+                countAll,
+                countAction,
+                countDiscard,
+                countHealthy,
+              ),
             ),
             const SizedBox(height: AppSpacing.sectionGap),
 
@@ -731,7 +752,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     );
   }
 
-  Widget _buildFilterChips(int countAll, int countAction, int countDiscard) {
+  Widget _buildFilterChips(
+    int countAll,
+    int countAction,
+    int countDiscard,
+    int countHealthy,
+  ) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       clipBehavior: Clip.none,
@@ -759,6 +785,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             dotColor: AppColors.danger600,
             onPress: () =>
                 setState(() => _selectedFilter = HistoryFilterType.mustDiscard),
+          ),
+          const SizedBox(width: AppSpacing.s2),
+          AppChip(
+            label: 'Sehat ($countHealthy)',
+            selected: _selectedFilter == HistoryFilterType.healthy,
+            dotColor: AppColors.primary600,
+            onPress: () =>
+                setState(() => _selectedFilter = HistoryFilterType.healthy),
           ),
         ],
       ),
