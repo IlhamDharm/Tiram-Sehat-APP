@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -208,20 +211,40 @@ class _HistoryDetailScreenState extends ConsumerState<HistoryDetailScreen> {
               child: InteractiveViewer(
                 minScale: 1,
                 maxScale: 4,
-                child: Image.network(
-                  imageUrl,
-                  fit: BoxFit.contain,
-                  errorBuilder: (context, error, stackTrace) => const SizedBox(
-                    height: 240,
-                    child: Center(
-                      child: Icon(
-                        Icons.broken_image_outlined,
-                        color: Colors.white54,
-                        size: 48,
-                      ),
-                    ),
-                  ),
-                ),
+                child: (imageUrl.startsWith('http://') ||
+                        imageUrl.startsWith('https://'))
+                    ? Image.network(
+                        imageUrl,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stackTrace) =>
+                            const SizedBox(
+                          height: 240,
+                          child: Center(
+                            child: Icon(
+                              Icons.broken_image_outlined,
+                              color: Colors.white54,
+                              size: 48,
+                            ),
+                          ),
+                        ),
+                      )
+                    : (!kIsWeb
+                        ? Image.file(
+                            File(imageUrl),
+                            fit: BoxFit.contain,
+                            errorBuilder: (context, error, stackTrace) =>
+                                const SizedBox(
+                              height: 240,
+                              child: Center(
+                                child: Icon(
+                                  Icons.broken_image_outlined,
+                                  color: Colors.white54,
+                                  size: 48,
+                                ),
+                              ),
+                            ),
+                          )
+                        : const SizedBox(height: 240)),
               ),
             ),
             Positioned(
@@ -455,27 +478,43 @@ class _HistoryDetailScreenState extends ConsumerState<HistoryDetailScreen> {
               fit: StackFit.expand,
               children: [
                 if (hasImage)
-                  Image.network(
-                    item.imageUrl!,
-                    fit: BoxFit.cover,
-                    loadingBuilder: (context, child, loadingProgress) {
-                      if (loadingProgress == null) return child;
-                      return Container(
-                        color: AppColors.surfaceInset,
-                        child: const Center(
-                          child: CircularProgressIndicator(
-                            color: AppColors.primary600,
-                            strokeWidth: 2.5,
+                  (item.imageUrl!.startsWith('http://') ||
+                          item.imageUrl!.startsWith('https://'))
+                      ? Image.network(
+                          item.imageUrl!,
+                          fit: BoxFit.cover,
+                          loadingBuilder: (context, child, loadingProgress) {
+                            if (loadingProgress == null) return child;
+                            return Container(
+                              color: AppColors.surfaceInset,
+                              child: const Center(
+                                child: CircularProgressIndicator(
+                                  color: AppColors.primary600,
+                                  strokeWidth: 2.5,
+                                ),
+                              ),
+                            );
+                          },
+                          errorBuilder: (context, error, stackTrace) =>
+                              _ImagePlaceholder(
+                            isManual: item.isManual,
+                            caption: 'Gagal memuat foto baglog',
                           ),
-                        ),
-                      );
-                    },
-                    errorBuilder: (context, error, stackTrace) =>
-                        _ImagePlaceholder(
-                      isManual: item.isManual,
-                      caption: 'Gagal memuat foto baglog',
-                    ),
-                  )
+                        )
+                      : (!kIsWeb
+                          ? Image.file(
+                              File(item.imageUrl!),
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  _ImagePlaceholder(
+                                isManual: item.isManual,
+                                caption: 'Gagal memuat foto baglog',
+                              ),
+                            )
+                          : _ImagePlaceholder(
+                              isManual: item.isManual,
+                              caption: 'Foto tidak tersedia di web',
+                            ))
                 else
                   _ImagePlaceholder(
                     isManual: item.isManual,
@@ -562,19 +601,6 @@ class _HistoryDetailScreenState extends ConsumerState<HistoryDetailScreen> {
             color: AppColors.textPrimary,
           ),
         ),
-        if (item.scientificName != null &&
-            item.scientificName!.isNotEmpty) ...[
-          const SizedBox(height: 2),
-          Text(
-            '(${item.scientificName})',
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 14,
-              fontStyle: FontStyle.italic,
-              fontWeight: FontWeight.w500,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ],
         const SizedBox(height: AppSpacing.s2),
         Row(
           children: [

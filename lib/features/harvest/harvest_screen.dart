@@ -1197,60 +1197,27 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
       variant: NeuVariant.raised,
       radius: AppRadius.card,
       padding: const EdgeInsets.all(AppSpacing.cardPadding),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Estimasi Pendapatan Kotor',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: AppColors.accentChip,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-                child: Text(
-                  'Otomatis',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primary800,
-                  ),
-                ),
-              ),
-            ],
+          Text(
+            'Estimasi Pendapatan Kotor',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
           ),
           const SizedBox(height: AppSpacing.s3),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${FormatHelper.kg(_weight)} × ${FormatHelper.rupiah(_price)}',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ),
-              Text(
-                '↗ Siap Buku Kas',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary600,
-                ),
-              ),
-            ],
+          Text(
+            '${FormatHelper.kg(_weight)} × ${FormatHelper.rupiah(_price)}',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+              color: AppColors.textSecondary,
+            ),
           ),
           const SizedBox(height: AppSpacing.s2),
           Text(
@@ -1264,14 +1231,15 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
           ),
           const SizedBox(height: AppSpacing.s2),
           Text(
-            'Estimasi langsung dikonversi ke riwayat laba petik',
+            'Estimasi langsung dikonversi ke riwayat laba panen',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 12,
               fontWeight: FontWeight.w400,
               color: AppColors.textSecondary,
             ),
           ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -1206,9 +1206,10 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
     }
 
     // Data didapatkan dari Beranda (homeSummary), default 0 bila belum ada data
-    final totalCount = homeSummary?.activeBaglogs ?? 0;
     final healthyCount = homeSummary?.healthyBaglogs ?? 0;
     final infectedCount = homeSummary?.contaminatedBaglogs ?? 0;
+    final serverTotal = homeSummary?.totalKumbungBaglogs ?? 0;
+    final totalCount = serverTotal > 0 ? serverTotal : (healthyCount + infectedCount);
     final healthRatio = totalCount > 0 ? (healthyCount / totalCount) : 0.0;
     final healthRatioPct = (healthRatio * 100).toStringAsFixed(1).replaceAll('.', ',');
 

@@ -64,7 +64,7 @@ const List<_DiseasePreset> _diseasePresets = [
   ),
   _DiseasePreset(
     key: 'black_bread_mold',
-    diagnosisName: 'Black Bread Mold',
+    diagnosisName: 'Black Mold',
     scientificName: 'Rhizopus sp.',
     severity: ScanSeverity.mustDiscard,
     defaultLocation: 'Permukaan Baglog',
@@ -76,108 +76,6 @@ const List<_DiseasePreset> _diseasePresets = [
       ScanStep(
         title: 'Musnahkan Jauh dari Kumbung',
         description: 'Segera bakar atau kubur jauh dari area kumbung; bersihkan rak bekas baglog dengan disinfektan atau alkohol 70%.',
-      ),
-    ],
-  ),
-  _DiseasePreset(
-    key: 'bacterial_brown_blotch',
-    diagnosisName: 'Bacterial Brown Blotch',
-    scientificName: 'Pseudomonas sp.',
-    severity: ScanSeverity.treatable,
-    defaultLocation: 'Permukaan Baglog',
-    steps: [
-      ScanStep(
-        title: 'Keringkan Permukaan Bercak',
-        description: 'Bersihkan permukaan bercak cokelat secara lembut memakai lap bersih kering sekali pakai.',
-      ),
-      ScanStep(
-        title: 'Semprot Larutan Kalsium Hipoklorit Encer',
-        description: 'Semprotkan larutan desinfektan encer dan tingkatkan sirkulasi udara kumbung.',
-      ),
-    ],
-  ),
-  _DiseasePreset(
-    key: 'cobweb_mold',
-    diagnosisName: 'Cobweb Mold',
-    scientificName: 'Dactylium dendroides',
-    severity: ScanSeverity.treatable,
-    defaultLocation: 'Permukaan Baglog',
-    steps: [
-      ScanStep(
-        title: 'Pisahkan ke Area Karantina',
-        description: 'Jauhkan baglog dari rak produksi aktif agar hifa laba-laba tidak merambat ke baglog sebelah.',
-      ),
-      ScanStep(
-        title: 'Semprot Rebusan Sirih & Kapur Tohor',
-        description: 'Semprotkan fungisida nabati rebusan daun sirih dan taburi kapur tohor tipis di area terdampak.',
-      ),
-    ],
-  ),
-  _DiseasePreset(
-    key: 'bacterial_wet_spot',
-    diagnosisName: 'Bacterial Wet Spot',
-    scientificName: 'Bacillus sp.',
-    severity: ScanSeverity.treatable,
-    defaultLocation: 'Cincin & Leher Baglog',
-    steps: [
-      ScanStep(
-        title: 'Sanitasi Area Berlendir',
-        description: 'Lap area berlendir dan lakukan sanitasi klorin encer untuk membendung bakteri anaerob.',
-      ),
-      ScanStep(
-        title: 'Perbaiki Sirkulasi & Kelembapan',
-        description: 'Kurangi penyemprotan kabut sementara dan pastikan ventilasi kumbung lancar.',
-      ),
-    ],
-  ),
-  _DiseasePreset(
-    key: 'yellow_mold',
-    diagnosisName: 'Yellow Mold',
-    scientificName: 'Mycelium spp.',
-    severity: ScanSeverity.treatable,
-    defaultLocation: 'Permukaan Baglog',
-    steps: [
-      ScanStep(
-        title: 'Karantina & Kerik Area Kuning',
-        description: 'Pisahkan baglog dari rak utama, lalu kerik tipis bagian substrat yang menguning.',
-      ),
-      ScanStep(
-        title: 'Oles Kapur & Pantau 48 Jam',
-        description: 'Oleskan larutan kapur tohor dan amati perkembangan miselium putih.',
-      ),
-    ],
-  ),
-  _DiseasePreset(
-    key: 'neurospora',
-    diagnosisName: 'Neurospora',
-    scientificName: 'Neurospora crassa',
-    severity: ScanSeverity.mustDiscard,
-    defaultLocation: 'Seluruh Substrat',
-    steps: [
-      ScanStep(
-        title: 'Tutup Mulut Baglog & Keluarkan',
-        description: 'Spora oranye menyebar sangat cepat melalui udara; bungkus baglog sebelum dikeluarkan dari kumbung.',
-      ),
-      ScanStep(
-        title: 'Bakar/Musnahkan & Sterilisasi Rak',
-        description: 'Musnahkan baglog di luar area budidaya dan semprot rak dengan alkohol 70% atau disinfektan.',
-      ),
-    ],
-  ),
-  _DiseasePreset(
-    key: 'healthy',
-    diagnosisName: 'Baglog Sehat Produktif',
-    scientificName: 'Pleurotus ostreatus',
-    severity: ScanSeverity.healthy,
-    defaultLocation: 'Seluruh Baglog',
-    steps: [
-      ScanStep(
-        title: 'Jaga Kelembapan Optimal',
-        description: 'Pertahankan kelembapan relatif 80-90% dengan penyemprotan kabut halus 2-3 kali sehari.',
-      ),
-      ScanStep(
-        title: 'Pastikan Sirkulasi Udara Lancar',
-        description: 'Buka ventilasi kumbung secara berkala agar sirkulasi oksigen optimal untuk pembentukan pinhead.',
       ),
     ],
   ),
@@ -198,7 +96,7 @@ class _ManualInspectionScreenState
     'Cincin & Leher Baglog',
     'Permukaan Baglog',
     'Bagian Dasar Baglog',
-    'Seluruh Substrat',
+    'Seluruh Baglog',
   ];
 
   final TextEditingController _rakController = TextEditingController();
@@ -877,12 +775,6 @@ class _ManualInspectionScreenState
                       : AppColors.warning500,
                   onPress: () => _selectPreset(preset.key),
                 ),
-              AppChip(
-                label: 'Lainnya (Isi Manual)',
-                selected: _selectedPresetKey == 'custom',
-                dotColor: AppColors.textSecondary,
-                onPress: () => _selectPreset('custom'),
-              ),
             ],
           ),
           if (_selectedPresetKey == 'custom') ...[
@@ -967,36 +859,6 @@ class _ManualInspectionScreenState
                   isDense: true,
                   contentPadding: const EdgeInsets.symmetric(vertical: 12),
                 ),
-              ),
-            ),
-          ] else if (_activePreset != null) ...[
-            const SizedBox(height: AppSpacing.s3),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceInset.withValues(alpha: 0.7),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.info_outline_rounded,
-                    size: 16,
-                    color: AppColors.primary800,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '${_activePreset!.diagnosisName} (${_activePreset!.scientificName}) • ${_activePreset!.steps.length} langkah SOP otomatis disertakan.',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                ],
               ),
             ),
           ],

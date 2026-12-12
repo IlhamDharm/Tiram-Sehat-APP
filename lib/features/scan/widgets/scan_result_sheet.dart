@@ -148,7 +148,7 @@ class _ScanResultSheetContentState extends State<ScanResultSheetContent> {
               activeKumbungNumber: widget.activeKumbungNumber,
               activeKumbungName: widget.activeKumbungName,
               showError: _showError,
-              previewCode: _previewLocation?.code,
+              previewCode: _previewLocation?.rakBarisKolomCode,
               onInputChanged: () {
                 setState(() {
                   if (_showError) _showError = false;

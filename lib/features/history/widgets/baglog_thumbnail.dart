@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../../core/theme/tokens.dart';
 
@@ -101,21 +104,40 @@ class BaglogThumbnail extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // Gambar asli dari Cloudinary atau ikon default
+          // Gambar asli dari Cloudinary, file lokal, atau ikon default
           if (imageUrl != null && imageUrl!.isNotEmpty)
             ClipRRect(
               borderRadius: BorderRadius.circular(15),
-              child: Image.network(
-                imageUrl!,
-                width: 56,
-                height: 56,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => Icon(
-                  Icons.inventory_2_rounded,
-                  size: 24,
-                  color: AppColors.textMuted.withValues(alpha: 0.45),
-                ),
-              ),
+              child: (imageUrl!.startsWith('http://') ||
+                      imageUrl!.startsWith('https://'))
+                  ? Image.network(
+                      imageUrl!,
+                      width: 56,
+                      height: 56,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) => Icon(
+                        Icons.inventory_2_rounded,
+                        size: 24,
+                        color: AppColors.textMuted.withValues(alpha: 0.45),
+                      ),
+                    )
+                  : (!kIsWeb
+                      ? Image.file(
+                          File(imageUrl!),
+                          width: 56,
+                          height: 56,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) => Icon(
+                            Icons.inventory_2_rounded,
+                            size: 24,
+                            color: AppColors.textMuted.withValues(alpha: 0.45),
+                          ),
+                        )
+                      : Icon(
+                          Icons.inventory_2_rounded,
+                          size: 24,
+                          color: AppColors.textMuted.withValues(alpha: 0.45),
+                        )),
             )
           else
             Icon(

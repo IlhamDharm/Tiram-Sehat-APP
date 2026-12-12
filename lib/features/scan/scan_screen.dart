@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -454,7 +456,15 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     );
 
     final api = ref.read(apiClientProvider);
-    final activeKumbung = ref.read(activeKumbungProvider);
+    final user = ref.read(currentUserProvider);
+    final activeKumbungId = ref.read(activeKumbungIdProvider);
+    final userKumbungs = user?.kumbungs ?? const [];
+    final matchedKumbung = userKumbungs.where((k) => k.id == activeKumbungId).firstOrNull ??
+        (userKumbungs.isNotEmpty ? userKumbungs.first : null);
+    final fallbackKumbung = ref.read(activeKumbungProvider);
+    final resolvedKumbungId = matchedKumbung?.id ?? fallbackKumbung.id;
+    final resolvedKumbungCode = matchedKumbung?.code ?? fallbackKumbung.code;
+
     final severityStr = switch (activeResult.severity) {
       ScanSeverity.healthy => 'healthy',
       ScanSeverity.mustDiscard => 'must_discard',
@@ -472,8 +482,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
           filename: 'scan_${DateTime.now().millisecondsSinceEpoch}.jpg',
           rack: formattedRack,
           column: location.kolom,
-          kumbungId: activeKumbung.id,
-          kumbungCode: activeKumbung.code,
+          kumbungId: resolvedKumbungId,
+          kumbungCode: resolvedKumbungCode,
           kumbungNo: location.kumbung,
           rakNo: location.rak,
           baris: location.normalizedBaris,
@@ -494,36 +504,66 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       }
     }
 
+    // Fallback foto lokal agar thumbnail di Riwayat tetap muncul meski upload gambar/offline gagal
+    if ((finalResult.imageUrl == null || finalResult.imageUrl!.isEmpty) &&
+        !kIsWeb &&
+        _capturedBytes != null &&
+        _capturedBytes!.isNotEmpty) {
+      try {
+        final localFile = File(
+          '${Directory.systemTemp.path}/tiram_scan_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        );
+        await localFile.writeAsBytes(_capturedBytes!, flush: true);
+        finalResult = ScanResult(
+          id: finalResult.id,
+          diagnosisName: finalResult.diagnosisName,
+          scientificName: finalResult.scientificName,
+          confidence: finalResult.confidence,
+          infectionLocation: finalResult.infectionLocation,
+          severity: finalResult.severity,
+          steps: finalResult.steps,
+          rack: finalResult.rack,
+          column: finalResult.column,
+          location: finalResult.location,
+          scannedAt: finalResult.scannedAt,
+          imageUrl: localFile.path,
+          mlLabel: finalResult.mlLabel,
+          modelVersion: finalResult.modelVersion,
+          probabilities: finalResult.probabilities,
+          description: finalResult.description,
+        );
+      } catch (e) {
+        debugPrint('Save local scan thumbnail error: $e');
+      }
+    }
+
     if (!mounted) return;
 
     if (!uploadedToServer) {
       OfflineSyncManager().recordScan(finalResult);
       _triggerBackgroundSync();
-    } else {
-      ref.read(scanMutationTickProvider.notifier).state++;
     }
+    ref.read(scanMutationTickProvider.notifier).state++;
     ref.read(historyControllerProvider.notifier).addFromScan(finalResult);
 
     if (mounted) {
-      final bool isCloudSaved =
-          finalResult.imageUrl != null && finalResult.imageUrl!.isNotEmpty;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Row(
             children: [
               Icon(
-                isCloudSaved
+                uploadedToServer
                     ? Icons.cloud_done_rounded
                     : Icons.cloud_off_rounded,
-                color: isCloudSaved ? AppColors.primary400 : Colors.amberAccent,
+                color: uploadedToServer ? AppColors.primary400 : Colors.amberAccent,
                 size: 20,
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  isCloudSaved
+                  uploadedToServer
                       ? 'Hasil scan disimpan ke server.'
-                      : 'Mode offline â€” hasil scan tersimpan di riwayat lokal',
+                      : 'Mode offline - hasil scan tersimpan di riwayat lokal',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
@@ -532,7 +572,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
               ),
             ],
           ),
-          backgroundColor: isCloudSaved
+          backgroundColor: uploadedToServer
               ? AppColors.primary800
               : const Color(0xFF5D2E14),
           behavior: SnackBarBehavior.floating,

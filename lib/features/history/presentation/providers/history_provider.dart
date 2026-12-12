@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_providers.dart';
@@ -59,6 +62,29 @@ class HistoryController extends StateNotifier<List<HistoryItem>> {
   bool _isLocalOnlyId(String id) =>
       id.startsWith('h-') || id.startsWith('scan-') || id.startsWith('manual-');
 
+  static const _localImagesPrefsKey = 'tiram_local_scan_images_v1';
+
+  Future<Map<String, String>> _loadLocalImageCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_localImagesPrefsKey);
+      if (raw == null || raw.isEmpty) return {};
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map((k, v) => MapEntry(k, v.toString()));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _saveLocalImageCache(String id, String path) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cache = await _loadLocalImageCache();
+      cache[id] = path;
+      await prefs.setString(_localImagesPrefsKey, jsonEncode(cache));
+    } catch (_) {}
+  }
+
   /// Menarik riwayat terbaru dari backend (`/api/v1/scans`) lalu menggabungkannya
   /// dengan data lokal.
   Future<HistorySyncStatus> refreshFromRemote() async {
@@ -70,9 +96,23 @@ class HistoryController extends StateNotifier<List<HistoryItem>> {
         api: api,
         kumbungId: activeKumbungId,
       );
-      final remoteIds = remote.map((item) => item.id).toSet();
+      final persistedImages = await _loadLocalImageCache();
+      final existingImages = <String, String>{
+        ...persistedImages,
+        for (final item in state)
+          if (item.imageUrl != null && item.imageUrl!.isNotEmpty)
+            item.id: item.imageUrl!,
+      };
+      final mergedRemote = remote.map((item) {
+        if ((item.imageUrl == null || item.imageUrl!.isEmpty) &&
+            existingImages.containsKey(item.id)) {
+          return item.copyWith(imageUrl: existingImages[item.id]);
+        }
+        return item;
+      }).toList();
+      final remoteIds = mergedRemote.map((item) => item.id).toSet();
       final localOnly = state.where((item) => !remoteIds.contains(item.id));
-      state = [...remote, ...localOnly];
+      state = [...mergedRemote, ...localOnly];
       return HistorySyncStatus.synced;
     } catch (_) {
       // Fallback ke data lokal bila backend belum berjalan / offline.
@@ -81,6 +121,11 @@ class HistoryController extends StateNotifier<List<HistoryItem>> {
   }
 
   void addFromScan(ScanResult result) {
+    if (result.imageUrl != null &&
+        result.imageUrl!.isNotEmpty &&
+        !result.imageUrl!.startsWith('http')) {
+      _saveLocalImageCache(result.id, result.imageUrl!);
+    }
     if (state.any((item) => item.id == result.id)) return;
 
     final isHealthy = result.severity == ScanSeverity.healthy;
@@ -88,9 +133,7 @@ class HistoryController extends StateNotifier<List<HistoryItem>> {
 
     final item = HistoryItem(
       id: result.id,
-      name: result.scientificName.isEmpty
-          ? result.diagnosisName
-          : '${result.diagnosisName} (${result.scientificName})',
+      name: result.diagnosisName,
       badge: isHealthy
           ? 'Sehat'
           : mustDiscard

@@ -54,7 +54,7 @@ class HistoryItem {
 
   String get rackLocation {
     final parsed = BaglogLocation.tryParseValid(rack);
-    if (parsed != null) return parsed.code;
+    if (parsed != null) return parsed.rakBarisKolomCode;
     return '$rack • Kolom $col';
   }
 

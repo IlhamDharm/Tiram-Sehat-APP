@@ -188,36 +188,37 @@ class ScanApiService {
       throw Exception('Sesi login belum aktif untuk upload ke server.');
     }
 
-    // 1. Upload gambar ke Cloudinary lewat endpoint backend terautentikasi
-    // Pastikan activeBaseUrl sudah teruji sebelum upload multipart.
+    // 1. Upload gambar ke Cloudinary lewat endpoint backend terautentikasi.
+    // Jika upload gambar gagal (mis. jaringan lambat / Cloudinary nonaktif), tetap lanjut simpan metadata scan.
+    Map<String, dynamic> media = {};
     try {
-      await api.get('/health');
-    } catch (_) {
-      // Tetap lanjut memakai activeBaseUrl / baseUrl bila /health tidak terjangkau.
-    }
-    final uploadUri = Uri.parse('${api.activeBaseUrl}/api/v1/uploads/image');
-    final request = http.MultipartRequest('POST', uploadUri);
-    request.headers['Authorization'] = 'Bearer ${api.accessToken}';
-    request.fields['upload_type'] = 'scan';
-    request.files.add(
-      http.MultipartFile.fromBytes(
-        'file',
-        bytes,
-        filename: filename,
-        contentType: _detectImageMediaType(bytes, filename),
-      ),
-    );
-
-    final streamed = await request.send().timeout(const Duration(seconds: 20));
-    final uploadRes = await http.Response.fromStream(streamed);
-    if (uploadRes.statusCode < 200 || uploadRes.statusCode >= 300) {
-      throw Exception(
-        'Gagal upload gambar (HTTP ${uploadRes.statusCode}): ${uploadRes.body}',
+      try {
+        await api.get('/health');
+      } catch (_) {}
+      final uploadUri = Uri.parse('${api.activeBaseUrl}/api/v1/uploads/image');
+      final request = http.MultipartRequest('POST', uploadUri);
+      request.headers['Authorization'] = 'Bearer ${api.accessToken}';
+      request.fields['upload_type'] = 'scan';
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'file',
+          bytes,
+          filename: filename,
+          contentType: _detectImageMediaType(bytes, filename),
+        ),
       );
-    }
 
-    final decodedUpload = jsonDecode(uploadRes.body) as Map<String, dynamic>;
-    final media = decodedUpload['data'] as Map<String, dynamic>? ?? {};
+      final streamed = await request.send().timeout(const Duration(seconds: 20));
+      final uploadRes = await http.Response.fromStream(streamed);
+      if (uploadRes.statusCode >= 200 && uploadRes.statusCode < 300) {
+        final decodedUpload = jsonDecode(uploadRes.body) as Map<String, dynamic>;
+        media = decodedUpload['data'] as Map<String, dynamic>? ?? {};
+      } else {
+        debugPrint('Upload image failed (HTTP ${uploadRes.statusCode}): ${uploadRes.body}');
+      }
+    } catch (e) {
+      debugPrint('Upload image error (lanjut simpan metadata scan): $e');
+    }
 
     // 2. Simpan metadata scan ke `/api/v1/scans`
     final double? normalizedConfidence = confidenceScore == null
@@ -630,7 +631,7 @@ class ScanApiService {
 
     return HistoryItem(
       id: itemId,
-      name: hasScientific ? '$diagnosisName ($scientificName)' : diagnosisName,
+      name: diagnosisName,
       badge: badge,
       tone: tone,
       when: whenStr,
@@ -640,7 +641,7 @@ class ScanApiService {
       status: status,
       tag: (rawTag != null && rawTag.isNotEmpty)
           ? rawTag
-          : (isManual ? 'Inspeksi Manual' : 'Tersimpan di Server'),
+          : (isManual ? 'Inspeksi Manual' : null),
       note: (rawNote != null && rawNote.isNotEmpty)
           ? rawNote
           : (isManual
