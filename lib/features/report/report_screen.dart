@@ -13,6 +13,8 @@ import '../../core/components/segmented_tabs.dart';
 import '../../core/components/action_button.dart';
 import '../../core/format/format_helper.dart';
 import '../../core/network/api_providers.dart';
+import '../harvest/data/datasources/harvest_remote_datasource.dart';
+import '../harvest/domain/models/harvest_entry.dart';
 import '../harvest/presentation/providers/harvest_provider.dart';
 import 'data/services/report_pdf_service.dart';
 import 'domain/models/report_data.dart';
@@ -76,140 +78,230 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
   Future<void> _handleExportPdf({
     required WeeklyReportSummary weekly,
     required MonthlyReportSummary monthly,
+    required YearlyReportSummary yearly,
     required String activePeriodName,
     required double activeKg,
     required int activeIncome,
   }) async {
+    final kumbungs = ref.read(currentUserProvider)?.kumbungs ?? const [];
+    final activeId = ref.read(activeKumbungIdProvider);
+    final activeKumbung = kumbungs.where((k) => k.id == activeId).firstOrNull ??
+        (kumbungs.isNotEmpty ? kumbungs.first : null);
+    final activeKumbungLabel = activeKumbung != null
+        ? '${activeKumbung.name} (${activeKumbung.code})'
+        : 'Kumbung Aktif';
+    bool exportAllKumbungs = false;
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceInset,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Container(
+        return StatefulBuilder(
+          builder: (ctx, setModalState) => Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
                     width: 44,
-                    height: 44,
+                    height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.primary100,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.picture_as_pdf_rounded,
-                      color: AppColors.primary800,
-                      size: 24,
+                      color: AppColors.surfaceInset,
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Ekspor Laporan Resmi (PDF)',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        Text(
-                          'BUMDes Margomulyo • Unit Jamur Tiram',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 12,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppColors.bg,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.surfaceInset),
                 ),
-                child: Column(
+                const SizedBox(height: 18),
+                Row(
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Periode', style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppColors.textMuted)),
-                        Text(activePeriodName, style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-                      ],
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary100,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.picture_as_pdf_rounded,
+                        color: AppColors.primary800,
+                        size: 24,
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Total Panen', style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppColors.textMuted)),
-                        Text(FormatHelper.kg(activeKg), style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primary800)),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Total Penerimaan Kas', style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppColors.textMuted)),
-                        Text(FormatHelper.rupiah(activeIncome), style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primary800)),
-                      ],
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Ekspor Laporan Resmi (PDF)',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            'BUMDes Margomulyo • Unit Jamur Tiram',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 20),
-              ActionButton(
-                label: 'Simpan / Bagikan ke WhatsApp (PDF)',
-                icon: Icons.share_rounded,
-                variant: ActionVariant.primary,
-                fullWidth: true,
-                onPress: () async {
-                  Navigator.pop(ctx);
-                  _generateAndSharePdf(weekly: weekly, monthly: monthly);
-                },
-              ),
-              const SizedBox(height: 10),
-              ActionButton(
-                label: 'Batal',
-                variant: ActionVariant.secondary,
-                fullWidth: true,
-                onPress: () => Navigator.pop(ctx),
-              ),
-            ],
+                if (kumbungs.length > 1) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'Cakupan Laporan',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ScopeOptionChip(
+                          label: activeKumbung?.name ?? 'Kumbung Aktif',
+                          selected: !exportAllKumbungs,
+                          onTap: () => setModalState(() => exportAllKumbungs = false),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _ScopeOptionChip(
+                          label: 'Semua Kumbung (${kumbungs.length})',
+                          selected: exportAllKumbungs,
+                          onTap: () => setModalState(() => exportAllKumbungs = true),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.bg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.surfaceInset),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('Cakupan', style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppColors.textMuted)),
+                          Text(
+                            exportAllKumbungs ? 'Semua Kumbung (${kumbungs.length})' : activeKumbungLabel,
+                            style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('Periode', style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppColors.textMuted)),
+                          Text(activePeriodName, style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                        ],
+                      ),
+                      if (!exportAllKumbungs) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('Total Panen', style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppColors.textMuted)),
+                            Text(FormatHelper.kg(activeKg), style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primary800)),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('Total Penerimaan Kas', style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppColors.textMuted)),
+                            Text(FormatHelper.rupiah(activeIncome), style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primary800)),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                ActionButton(
+                  label: 'Simpan / Bagikan ke WhatsApp (PDF)',
+                  icon: Icons.share_rounded,
+                  variant: ActionVariant.primary,
+                  fullWidth: true,
+                  onPress: () async {
+                    Navigator.pop(ctx);
+                    _generateAndSharePdf(
+                      weekly: weekly,
+                      monthly: monthly,
+                      yearly: yearly,
+                      exportAllKumbungs: exportAllKumbungs,
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                ActionButton(
+                  label: 'Batal',
+                  variant: ActionVariant.secondary,
+                  fullWidth: true,
+                  onPress: () => Navigator.pop(ctx),
+                ),
+              ],
+            ),
           ),
         );
       },
     );
   }
 
+  List<HarvestEntry> _filterEntriesForPeriod(
+    List<HarvestEntry> source, {
+    required WeeklyReportSummary weekly,
+    required MonthlyReportSummary monthly,
+    required YearlyReportSummary yearly,
+  }) {
+    if (_selectedTabIndex == 0) {
+      return source
+          .where((e) => !e.dateTime.isBefore(weekly.startDate) && !e.dateTime.isAfter(weekly.endDate))
+          .toList()
+        ..sort((a, b) => b.dateTime.compareTo(a.dateTime));
+    }
+    if (_selectedTabIndex == 1) {
+      return source
+          .where((e) => e.dateTime.year == monthly.year && e.dateTime.month == monthly.month)
+          .toList()
+        ..sort((a, b) => b.dateTime.compareTo(a.dateTime));
+    }
+    return source
+        .where((e) => e.dateTime.year == yearly.year)
+        .toList()
+      ..sort((a, b) => b.dateTime.compareTo(a.dateTime));
+  }
+
+  String _sanitizeFilename(String raw) =>
+      raw.trim().replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_').replaceAll(RegExp(r'^_+|_+$'), '');
+
   Future<void> _generateAndSharePdf({
     required WeeklyReportSummary weekly,
     required MonthlyReportSummary monthly,
+    required YearlyReportSummary yearly,
+    required bool exportAllKumbungs,
   }) async {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -236,21 +328,141 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
     );
 
     try {
-      final Uint8List pdfBytes;
-      final String filename;
-      final now = DateTime.now();
-      final dateTag = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
+      final user = ref.read(currentUserProvider);
+      final managerName = (user?.name.trim().isNotEmpty ?? false)
+          ? user!.name.trim()
+          : 'Pengelola Kumbung';
+      final kumbungs = user?.kumbungs ?? const [];
+      final activeId = ref.read(activeKumbungIdProvider);
+      final activeKumbung = kumbungs.where((k) => k.id == activeId).firstOrNull ??
+          (kumbungs.isNotEmpty ? kumbungs.first : null);
+
+      final String reportTitle;
+      final String periode;
+      final String deltaText;
+      final String periodFileTag;
 
       if (_selectedTabIndex == 0) {
-        pdfBytes = await ReportPdfService.generateWeeklyReportPdf(weekly: weekly);
-        filename = 'Laporan_Panen_Pekan_$dateTag.pdf';
+        reportTitle = 'REKAPITULASI PANEN & KAS PEKANAN';
+        periode = weekly.periodLabel;
+        deltaText = '${weekly.deltaKgText} (${weekly.deltaPctText}) vs pekan lalu';
+        final now = DateTime.now();
+        periodFileTag = 'Pekan_${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
+      } else if (_selectedTabIndex == 1) {
+        reportTitle = 'REKAPITULASI PANEN & KAS BULANAN';
+        periode = '${monthly.monthName} ${monthly.year}';
+        deltaText = '${monthly.deltaKgText} (${monthly.deltaPctText}) vs bulan lalu';
+        periodFileTag = '${monthly.monthName}_${monthly.year}';
       } else {
-        final harvests = ref.read(harvestListProvider);
-        pdfBytes = await ReportPdfService.generateMonthlyReportPdf(
-          monthly: monthly,
-          entries: harvests,
+        reportTitle = 'REKAPITULASI PANEN & KAS TAHUNAN';
+        periode = 'Tahun ${yearly.year}';
+        deltaText = '${yearly.deltaKgText} (${yearly.deltaPctText}) vs tahun lalu';
+        periodFileTag = 'Tahun_${yearly.year}';
+      }
+
+      final Uint8List pdfBytes;
+      final String filename;
+
+      if (exportAllKumbungs && kumbungs.isNotEmpty) {
+        final api = ref.read(apiClientProvider);
+        final remote = HarvestRemoteDataSource(api);
+        final fetchedLists = await Future.wait(
+          kumbungs.map((k) async {
+            if (k.id == activeKumbung?.id) {
+              return ref.read(harvestListProvider);
+            }
+            if (!api.hasToken) return <HarvestEntry>[];
+            return remote.fetchHarvests(kumbungId: k.id);
+          }),
         );
-        filename = 'Laporan_Panen_${monthly.monthName}_${monthly.year}.pdf';
+
+        final recaps = <KumbungPdfRecap>[];
+        final allRows = <PdfHarvestRow>[];
+        double grandKg = 0;
+        int grandIncome = 0;
+
+        for (var i = 0; i < kumbungs.length; i++) {
+          final k = kumbungs[i];
+          final filtered = _filterEntriesForPeriod(
+            fetchedLists[i],
+            weekly: weekly,
+            monthly: monthly,
+            yearly: yearly,
+          );
+          final kKg = filtered.fold<double>(0, (s, e) => s + e.weightKg);
+          final kInc = filtered.fold<int>(0, (s, e) => s + e.grossIncome);
+          grandKg += kKg;
+          grandIncome += kInc;
+          recaps.add(KumbungPdfRecap(
+            kumbungName: k.name,
+            kumbungCode: k.code,
+            entries: filtered,
+            totalKg: kKg,
+            totalIncome: kInc,
+          ));
+          for (final entry in filtered) {
+            allRows.add(PdfHarvestRow(kumbungLabel: k.name, entry: entry));
+          }
+        }
+        allRows.sort((a, b) => b.entry.dateTime.compareTo(a.entry.dateTime));
+        final avgPrice = grandKg > 0 ? grandIncome / grandKg : 0.0;
+
+        pdfBytes = await ReportPdfService.generateReportPdf(
+          reportTitle: reportTitle,
+          periode: periode,
+          deltaText: 'Rekap ${kumbungs.length} kumbung',
+          totalKg: grandKg,
+          totalIncome: grandIncome,
+          avgPrice: avgPrice,
+          managerName: managerName,
+          kumbungLabel: 'Semua Kumbung (${kumbungs.length} Kumbung)',
+          rows: allRows,
+          kumbungRecaps: recaps,
+          showKumbungColumn: true,
+        );
+        filename = 'Laporan_Panen_${periodFileTag}_Semua_Kumbung.pdf';
+      } else {
+        final kumbungName = activeKumbung != null
+            ? '${activeKumbung.name} (Kode: ${activeKumbung.code})'
+            : 'Kumbung Aktif';
+        final entries = _filterEntriesForPeriod(
+          ref.read(harvestListProvider),
+          weekly: weekly,
+          monthly: monthly,
+          yearly: yearly,
+        );
+        final double totalKg;
+        final int totalIncome;
+        final double avgPrice;
+        if (_selectedTabIndex == 0) {
+          totalKg = weekly.totalKg;
+          totalIncome = weekly.totalIncome;
+          avgPrice = weekly.avgPrice;
+        } else if (_selectedTabIndex == 1) {
+          totalKg = monthly.totalKg;
+          totalIncome = monthly.totalIncome;
+          avgPrice = monthly.avgPrice;
+        } else {
+          totalKg = yearly.totalKg;
+          totalIncome = yearly.totalIncome;
+          avgPrice = yearly.avgPrice;
+        }
+
+        pdfBytes = await ReportPdfService.generateReportPdf(
+          reportTitle: reportTitle,
+          periode: periode,
+          deltaText: deltaText,
+          totalKg: totalKg,
+          totalIncome: totalIncome,
+          avgPrice: avgPrice,
+          managerName: managerName,
+          kumbungLabel: kumbungName,
+          rows: entries
+              .map((e) => PdfHarvestRow(kumbungLabel: kumbungName, entry: e))
+              .toList(),
+        );
+        final kTag = _sanitizeFilename(activeKumbung?.name ?? 'Kumbung');
+        filename = 'Laporan_Panen_${periodFileTag}_$kTag.pdf';
       }
 
       await ReportPdfService.shareOrSavePdf(
@@ -371,6 +583,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
                 onPress: () => _handleExportPdf(
                   weekly: weekly,
                   monthly: monthly,
+                  yearly: yearly,
                   activePeriodName: activePeriodName,
                   activeKg: activeKg,
                   activeIncome: activeIncome,
@@ -1377,5 +1590,58 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
       ),
     );
   }
+}
 
+class _ScopeOptionChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ScopeOptionChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary100 : AppColors.bg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? AppColors.primary800 : AppColors.surfaceInset,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+              size: 16,
+              color: selected ? AppColors.primary800 : AppColors.textMuted,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? AppColors.primary800 : AppColors.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -109,49 +109,27 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               if (activeKumbungName != null &&
                   activeKumbungName!.isNotEmpty) ...[
-                GestureDetector(
-                  key: kumbungSwitcherKey,
-                  onTap: onKumbungTap,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary100,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.home_work_rounded,
-                          size: 14,
-                          color: AppColors.primary800,
-                        ),
-                        const SizedBox(width: 4),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 92),
-                          child: Text(
-                            activeKumbungName!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.primary800,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 2),
-                        const Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          size: 16,
-                          color: AppColors.primary800,
-                        ),
-                      ],
+                Tooltip(
+                  message: activeKumbungName!,
+                  child: GestureDetector(
+                    key: kumbungSwitcherKey,
+                    onTap: onKumbungTap,
+                    child: Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary100,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.home_work_rounded,
+                        size: 20,
+                        color: AppColors.primary800,
+                      ),
                     ),
                   ),
                 ),

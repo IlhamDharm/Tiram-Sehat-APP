@@ -475,20 +475,6 @@ class _HomeGreetingHeader extends StatelessWidget {
             ],
           ),
         ),
-        NeuSurface(
-          variant: NeuVariant.raised,
-          radius: 18,
-          child: Container(
-            width: 48,
-            height: 48,
-            alignment: Alignment.center,
-            child: const Icon(
-              Icons.yard_rounded,
-              color: AppColors.primary800,
-              size: 26,
-            ),
-          ),
-        ),
       ],
     );
   }
