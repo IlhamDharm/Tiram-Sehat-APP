@@ -111,6 +111,7 @@ class TfliteInferenceTests(unittest.TestCase):
         self.assertEqual(payload["diagnosis_name"], "Baglog Sehat Produktif")
         self.assertIsNotNone(payload["description"])
         self.assertEqual(payload["severity"], "healthy")
+        self.assertIsNone(payload["infection_location"])
         self.assertGreaterEqual(len(payload["steps"]), 1)
 
     def test_predict_scan_image_fallback_metadata_for_all_classes(self) -> None:

@@ -2,12 +2,15 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:tiram_sehat/core/network/api_client.dart';
 import 'package:tiram_sehat/core/services/scan_api_service.dart';
+import 'package:tiram_sehat/features/history/domain/models/history_item.dart';
+import 'package:tiram_sehat/features/history/history_detail_screen.dart';
 import 'package:tiram_sehat/features/scan/data/services/on_device_classifier_service.dart';
 import 'package:tiram_sehat/features/scan/domain/models/scan_result.dart';
 import 'package:tiram_sehat/features/scan/widgets/scan_result_sheet.dart';
@@ -376,5 +379,67 @@ void main() {
       expect(result.baglogConfidence, closeTo(0.14, 0.0001));
       expect(result.diagnosisName, 'Bukan Baglog Jamur Tiram');
     });
+
+    testWidgets(
+      'HistoryDetailScreen menyembunyikan Area / Lokasi Gejala untuk scan kamera dan menampilkannya untuk inspeksi manual',
+      (tester) async {
+        const cameraItem = HistoryItem(
+          id: 'scan-camera-1',
+          name: 'Green Mold (Trichoderma sp.)',
+          badge: 'Bisa Diobati',
+          tone: 'warning',
+          when: 'Hari ini, 09:00',
+          rack: '1-1-A-1',
+          col: 1,
+          category: HistorySectionCategory.actionRequired,
+          tag: 'Scan Kamera',
+          infectionLocation: 'Cincin & Leher Baglog',
+          isManual: false,
+        );
+
+        await tester.pumpWidget(
+          const ProviderScope(
+            child: MaterialApp(
+              home: HistoryDetailScreen(
+                itemId: 'scan-camera-1',
+                fallbackItem: cameraItem,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Area / Lokasi Gejala pada Baglog'), findsNothing);
+
+        const manualItem = HistoryItem(
+          id: 'manual-1',
+          name: 'Green Mold (Trichoderma sp.)',
+          badge: 'Bisa Diobati',
+          tone: 'warning',
+          when: 'Hari ini, 09:30',
+          rack: '1-1-A-2',
+          col: 2,
+          category: HistorySectionCategory.actionRequired,
+          tag: 'Inspeksi Manual',
+          infectionLocation: 'Bagian Dasar Baglog',
+          isManual: true,
+        );
+
+        await tester.pumpWidget(
+          const ProviderScope(
+            child: MaterialApp(
+              home: HistoryDetailScreen(
+                itemId: 'manual-1',
+                fallbackItem: manualItem,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Area / Lokasi Gejala pada Baglog'), findsOneWidget);
+        expect(find.text('Bagian Dasar Baglog'), findsOneWidget);
+      },
+    );
   });
 }

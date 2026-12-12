@@ -205,7 +205,7 @@ class OnDeviceClassifierService {
         diagnosisName: 'Tidak Yakin / Perlu Cek Manual',
         scientificName: '',
         confidence: evaluation.maxConfidence,
-        infectionLocation: 'Permukaan Baglog',
+        infectionLocation: '',
         severity: ScanSeverity.treatable,
         steps: const [
           ScanStep(
@@ -260,8 +260,7 @@ class OnDeviceClassifierService {
       diagnosisName: diseaseData?['name']?.toString() ?? evaluation.label,
       scientificName: diseaseData?['scientific_name']?.toString() ?? '',
       confidence: evaluation.maxConfidence,
-      infectionLocation:
-          diseaseData?['location_hint']?.toString() ?? 'Permukaan Baglog',
+      infectionLocation: '',
       severity: severity,
       steps: steps.isNotEmpty
           ? steps
