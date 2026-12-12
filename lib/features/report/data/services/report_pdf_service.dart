@@ -300,13 +300,6 @@ class ReportPdfService {
                   pw.Text(farmerName, style: pw.TextStyle(font: fontBold, fontSize: 9.5, color: PdfColors.black)),
                 ],
               ),
-              pw.SizedBox(height: 3),
-              pw.Row(
-                children: [
-                  pw.Text('Status Basis Data: ', style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.grey700)),
-                  pw.Text('Tervalidasi Cloud Neon', style: pw.TextStyle(font: fontBold, fontSize: 9.5, color: _secondaryColor)),
-                ],
-              ),
             ],
           ),
         ],

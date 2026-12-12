@@ -216,12 +216,20 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       return true;
     }).toList();
 
-    final recoveredItems = filtered.where((item) {
+    final treatedItems = filtered.where((item) {
       if (_selectedFilter == HistoryFilterType.mustDiscard) return false;
-      return item.category == HistorySectionCategory.recovered;
+      return item.category == HistorySectionCategory.recovered &&
+          item.badge != 'Sehat';
+    }).toList();
+
+    final healthyItems = filtered.where((item) {
+      if (_selectedFilter != HistoryFilterType.all) return false;
+      return item.category == HistorySectionCategory.recovered &&
+          item.badge == 'Sehat';
     }).toList();
 
     final archivedItems = filtered.where((item) {
+      if (_selectedFilter == HistoryFilterType.actionRequired) return false;
       if (_selectedFilter == HistoryFilterType.mustDiscard) {
         return item.badge == 'Telah Dibuang';
       }
@@ -287,7 +295,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
             // Empty history or empty search/filter state
             if (actionItems.isEmpty &&
-                recoveredItems.isEmpty &&
+                treatedItems.isEmpty &&
+                healthyItems.isEmpty &&
                 archivedItems.isEmpty) ...[
               _buildEmptyState(
                 hasAnyItems: items.isNotEmpty,
@@ -309,20 +318,44 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               }),
             ],
 
-            // 5. Bagian Selesai Diobati & Pulih
-            if (recoveredItems.isNotEmpty) ...[
+            // 5. Bagian Selesai Diobati & Pulih (khusus baglog yang pernah terjangkit & sudah diobati)
+            if (treatedItems.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.s2),
               _buildSectionHeader(
                 icon: Icons.check_circle_outline_rounded,
                 title:
-                    'Selesai Diobati & Pulih (${recoveredItems.length} Baglog)',
+                    'Selesai Diobati & Pulih (${treatedItems.length} Baglog)',
                 trailingBadge: StatusBadge(
-                  label: '${recoveredItems.length} Sembuh',
+                  label: '${treatedItems.length} Sembuh',
                   tone: StatusTone.success,
                 ),
               ),
               const SizedBox(height: AppSpacing.s3),
-              ...recoveredItems.map((item) {
+              ...treatedItems.map((item) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.s4),
+                  child: HistoryCard(
+                    item: item,
+                    onTap: () => _openDetail(item),
+                  ),
+                );
+              }),
+            ],
+
+            // 5b. Bagian Baglog Teridentifikasi Sehat
+            if (healthyItems.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.s2),
+              _buildSectionHeader(
+                icon: Icons.eco_rounded,
+                title:
+                    'Baglog Teridentifikasi Sehat (${healthyItems.length} Baglog)',
+                trailingBadge: StatusBadge(
+                  label: '${healthyItems.length} Sehat',
+                  tone: StatusTone.success,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s3),
+              ...healthyItems.map((item) {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.s4),
                   child: HistoryCard(
