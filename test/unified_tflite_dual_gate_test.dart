@@ -9,8 +9,11 @@ import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:tiram_sehat/core/network/api_client.dart';
 import 'package:tiram_sehat/core/services/scan_api_service.dart';
+import 'package:tiram_sehat/features/history/data/datasources/history_local_datasource.dart';
 import 'package:tiram_sehat/features/history/domain/models/history_item.dart';
 import 'package:tiram_sehat/features/history/history_detail_screen.dart';
+import 'package:tiram_sehat/features/history/history_screen.dart';
+import 'package:tiram_sehat/features/history/presentation/providers/history_provider.dart';
 import 'package:tiram_sehat/features/scan/data/services/on_device_classifier_service.dart';
 import 'package:tiram_sehat/features/scan/domain/models/scan_result.dart';
 import 'package:tiram_sehat/features/scan/widgets/scan_result_sheet.dart';
@@ -441,5 +444,91 @@ void main() {
         expect(find.text('Bagian Dasar Baglog'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'HistoryScreen menyinkronkan jumlah chip kategori saat filter tanggal aktif',
+      (tester) async {
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day, 10, 0);
+        // Gunakan tanggal 1 pada bulan ini agar pasti ada di kalender, atau kemarin jika hari ini tanggal 1.
+        final emptyDay = today.day > 1 ? 1 : 2;
+        final seeded = [
+          HistoryItem(
+            id: 'h-today-1',
+            name: 'Green Mold (Trichoderma sp.)',
+            badge: 'Bisa Diobati',
+            tone: 'warning',
+            when: 'Hari ini, 10:00',
+            rack: '1-1-A-1',
+            col: 1,
+            category: HistorySectionCategory.actionRequired,
+            createdAt: today,
+          ),
+          HistoryItem(
+            id: 'h-today-2',
+            name: 'Black Mold',
+            badge: 'Harus Dibuang',
+            tone: 'danger',
+            when: 'Hari ini, 10:05',
+            rack: '1-1-A-2',
+            col: 2,
+            category: HistorySectionCategory.actionRequired,
+            createdAt: today,
+          ),
+          HistoryItem(
+            id: 'h-today-3',
+            name: 'Baglog Sehat Produktif',
+            badge: 'Sehat',
+            tone: 'success',
+            when: 'Hari ini, 10:10',
+            rack: '1-1-A-3',
+            col: 3,
+            category: HistorySectionCategory.recovered,
+            createdAt: today,
+          ),
+        ];
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              historyLocalDataSourceProvider.overrideWithValue(
+                _TestHistoryDataSource(seeded),
+              ),
+            ],
+            child: const MaterialApp(
+              home: Scaffold(body: HistoryScreen()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Semua Temuan (3)'), findsOneWidget);
+        expect(find.text('Perlu Tindakan (2)'), findsOneWidget);
+        expect(find.text('Harus Dibuang (1)'), findsOneWidget);
+
+        // Jika hari ini bukan tanggal 1, pilih tanggal 1 bulan ini yang kosong scan.
+        // Jika hari ini memang tanggal 1, pilih tanggal 2 (tidak ada di masa depan? Tidak mungkin karena today=1, maka cek filter pencarian tanggal kosong via tombol kalender pada hari sebelumnya).
+        if (today.day > 1) {
+          await tester.tap(find.byIcon(Icons.calendar_today_rounded));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('$emptyDay').last);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('OK'));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Semua Temuan (0)'), findsOneWidget);
+          expect(find.text('Perlu Tindakan (0)'), findsOneWidget);
+          expect(find.text('Harus Dibuang (0)'), findsOneWidget);
+        }
+      },
+    );
   });
+}
+
+class _TestHistoryDataSource extends HistoryLocalDataSource {
+  final List<HistoryItem> items;
+  _TestHistoryDataSource(this.items);
+
+  @override
+  List<HistoryItem> getItems() => List.of(items);
 }

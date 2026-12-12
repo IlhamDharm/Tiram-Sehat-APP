@@ -155,11 +155,15 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   }
 
   Future<void> _pickFilterDate() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final current = _selectedDate;
+    final initial = current != null && !current.isAfter(today) ? current : today;
     final picked = await showDatePicker(
       context: context,
-      initialDate: _selectedDate ?? DateTime.now(),
+      initialDate: initial,
       firstDate: DateTime(2020),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      lastDate: today,
     );
     if (picked != null && mounted) {
       setState(() => _selectedDate = picked);
@@ -169,11 +173,19 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   bool _matchesSelectedDate(HistoryItem item) {
     final target = _selectedDate;
     if (target == null) return true;
-    final dt = item.createdAt;
-    if (dt == null) return false;
-    return dt.year == target.year &&
-        dt.month == target.month &&
-        dt.day == target.day;
+    final dt = item.createdAt?.toLocal();
+    if (dt != null) {
+      return dt.year == target.year &&
+          dt.month == target.month &&
+          dt.day == target.day;
+    }
+    if (item.when.trim().toLowerCase().startsWith('hari ini')) {
+      final now = DateTime.now();
+      return now.year == target.year &&
+          now.month == target.month &&
+          now.day == target.day;
+    }
+    return false;
   }
 
   @override
@@ -246,16 +258,16 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       return item.category == HistorySectionCategory.archived;
     }).toList();
 
-    // Hitung counter untuk chip filter dari seluruh riwayat.
-    final countAll = items.length;
-    final countAction = items
+    // Hitung counter chip kategori berdasarkan hasil filter aktif (tanggal & pencarian).
+    final countAll = filtered.length;
+    final countAction = filtered
         .where((item) => item.category == HistorySectionCategory.actionRequired)
         .length;
-    final countDiscard = items
+    final countDiscard = filtered
         .where((item) =>
             item.badge == 'Harus Dibuang' || item.badge == 'Telah Dibuang')
         .length;
-    final countHealthy = items
+    final countHealthy = filtered
         .where((item) =>
             item.category == HistorySectionCategory.recovered &&
             item.badge == 'Sehat')
