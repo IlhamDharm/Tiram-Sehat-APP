@@ -22,6 +22,7 @@ const _historySeed = <HistoryItem>[
     status: 'Status: Menunggu Desinfeksi',
     tag: 'Scan Kamera',
     actionLabel: 'Konfirmasi Selesai Diobati',
+    infectionLocation: 'Cincin & Leher Baglog',
   ),
   HistoryItem(
     id: 'h-black',
@@ -156,5 +157,17 @@ void main() {
     // Kembali ke HistoryScreen dan pastikan item baru muncul
     expect(find.byType(HistoryScreen), findsOneWidget);
     expect(find.text('Cobweb Mold (Dactylium dendroides)'), findsOneWidget);
+  });
+
+  testWidgets('Detail riwayat hasil scan kamera menyembunyikan Area / Lokasi Gejala pada Baglog',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildHistoryApp());
+    await tester.pump();
+
+    await tester.tap(find.text('Green Mold (Trichoderma sp.)'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HistoryDetailScreen), findsOneWidget);
+    expect(find.text('Area / Lokasi Gejala pada Baglog'), findsNothing);
   });
 }

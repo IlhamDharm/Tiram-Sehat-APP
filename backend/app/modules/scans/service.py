@@ -488,18 +488,17 @@ async def create_scan(payload: CreateScanRequest, user_id: str, background_tasks
         if payload.scientific_name
         else (disease.get("scientific_name") if disease else None)
     )
+    inference_status = "completed" if on_device_completed else "pending"
+    scan_method = _normalize_scan_method(payload.scan_method)
+    raw_location = (payload.infection_location or "").strip()
     location_hint = (
-        payload.infection_location
-        if payload.infection_location
-        else (disease.get("location_hint") if disease else None)
+        raw_location if scan_method == "manual" and raw_location else None
     )
 
     is_healthy = bool(disease and disease.get("is_healthy")) or payload.severity == "healthy"
     severity = "healthy" if is_healthy else (payload.severity or (disease.get("default_severity") if disease else "treatable"))
     status = payload.status or ("archived" if is_healthy else "action_required")
 
-    inference_status = "completed" if on_device_completed else "pending"
-    scan_method = _normalize_scan_method(payload.scan_method)
     confidence = _normalize_confidence(payload.confidence)
 
     resolved_baris, resolved_row_no = _normalize_baris_and_row_no(
@@ -721,7 +720,7 @@ async def predict_scan_image(
             "confidence": prediction.confidence,
             "probabilities": prediction.probabilities,
             "severity": "treatable",
-            "infection_location": "Permukaan Baglog",
+            "infection_location": None,
             "model_version": prediction.model_version,
             "steps": [
                 {
@@ -807,11 +806,7 @@ async def predict_scan_image(
         "confidence": prediction.confidence,
         "probabilities": prediction.probabilities,
         "severity": severity,
-        "infection_location": (
-            (disease.get("location_hint") if disease else None)
-            or fallback.get("location_hint")
-            or "Permukaan Baglog"
-        ),
+        "infection_location": None,
         "model_version": prediction.model_version,
         "steps": steps,
     }
@@ -865,7 +860,7 @@ async def run_inference(scan_id: str) -> None:
                 "disease_id": str(disease["id"]) if disease else None,
                 "diagnosis_name": disease["name"] if disease else prediction.label,
                 "scientific_name": disease.get("scientific_name") if disease else None,
-                "infection_location": disease.get("location_hint") if disease else None,
+                "infection_location": None,
                 "severity": severity,
                 "confidence": prediction.confidence,
                 "model_version": prediction.model_version,

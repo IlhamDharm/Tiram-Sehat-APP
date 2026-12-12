@@ -491,7 +491,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
           diagnosisName: activeResult.diagnosisName,
           scientificName: activeResult.scientificName,
           confidenceScore: activeResult.confidence,
-          infectionLocation: activeResult.infectionLocation,
+          infectionLocation: activeResult.infectionLocation.trim().isNotEmpty
+              ? activeResult.infectionLocation.trim()
+              : null,
           severity: severityStr,
           steps: activeResult.steps,
           mlLabel: activeResult.mlLabel,

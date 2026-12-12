@@ -652,7 +652,8 @@ class _HistoryDetailScreenState extends ConsumerState<HistoryDetailScreen> {
             ),
           ],
         ),
-        if (item.infectionLocation != null &&
+        if (item.isManual &&
+            item.infectionLocation != null &&
             item.infectionLocation!.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.s3),
           _InfoTile(
