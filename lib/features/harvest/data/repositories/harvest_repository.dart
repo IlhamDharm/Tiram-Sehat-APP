@@ -10,12 +10,35 @@ class HarvestRepository {
 
   List<HarvestEntry> getHistory() => _local.getHistory();
 
-  Future<void> createHarvest(HarvestEntry entry, {String? kumbungId}) async {
-    if (_remote == null) return;
+  Future<HarvestEntry?> createHarvest(
+    HarvestEntry entry, {
+    String? kumbungId,
+  }) async {
+    if (_remote == null) return null;
     try {
-      await _remote.createHarvest(entry, kumbungId: kumbungId);
+      return await _remote.createHarvest(entry, kumbungId: kumbungId);
     } catch (_) {
       // Offline fallback: data tetap ada di state lokal
+      return null;
+    }
+  }
+
+  Future<HarvestEntry?> updateHarvest(HarvestEntry entry) async {
+    if (_remote == null) return null;
+    try {
+      return await _remote.updateHarvest(entry);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> deleteHarvest(String id) async {
+    if (_remote == null) return false;
+    try {
+      await _remote.deleteHarvest(id);
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 

@@ -6,7 +6,10 @@ class HarvestRemoteDataSource {
 
   HarvestRemoteDataSource(this._api);
 
-  Future<void> createHarvest(HarvestEntry entry, {String? kumbungId}) async {
+  Future<HarvestEntry?> createHarvest(
+    HarvestEntry entry, {
+    String? kumbungId,
+  }) async {
     final res = await _api.post('/api/v1/harvests', body: {
       'harvested_at': entry.dateTime.toIso8601String(),
       'weight_kg': entry.weightKg,
@@ -14,6 +17,36 @@ class HarvestRemoteDataSource {
       'note': entry.note,
       if (kumbungId != null && kumbungId.isNotEmpty) 'kumbung_id': kumbungId,
     });
+    if (res.error != null) {
+      throw Exception(res.error!.message);
+    }
+    if (res.data is Map<String, dynamic>) {
+      return HarvestEntry.fromJson(res.data as Map<String, dynamic>);
+    }
+    return null;
+  }
+
+  Future<HarvestEntry?> updateHarvest(HarvestEntry entry) async {
+    final res = await _api.patch(
+      '/api/v1/harvests/${entry.id}',
+      body: {
+        'harvested_at': entry.dateTime.toIso8601String(),
+        'weight_kg': entry.weightKg,
+        'price_per_kg': entry.pricePerKg,
+        'note': entry.note ?? '',
+      },
+    );
+    if (res.error != null) {
+      throw Exception(res.error!.message);
+    }
+    if (res.data is Map<String, dynamic>) {
+      return HarvestEntry.fromJson(res.data as Map<String, dynamic>);
+    }
+    return null;
+  }
+
+  Future<void> deleteHarvest(String id) async {
+    final res = await _api.delete('/api/v1/harvests/$id');
     if (res.error != null) {
       throw Exception(res.error!.message);
     }
@@ -28,19 +61,9 @@ class HarvestRemoteDataSource {
     }
 
     final list = res.data as List<dynamic>;
-    return list.map((item) {
-      final map = item as Map<String, dynamic>;
-      final rawDt = DateTime.tryParse(map['harvested_at'] as String? ?? '');
-      final dt = rawDt != null ? rawDt.toLocal() : DateTime.now();
-      return HarvestEntry(
-        id: map['id']?.toString(),
-        dateTime: dt,
-        weightKg: (map['weight_kg'] as num?)?.toDouble() ?? 0.0,
-        pricePerKg: (map['price_per_kg'] as num?)?.toInt() ?? 0,
-        grossIncome: (map['gross_income'] as num?)?.toInt(),
-        note: map['note'] as String?,
-        buyer: 'Tengkulak Margomulyo',
-      );
-    }).toList();
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(HarvestEntry.fromJson)
+        .toList();
   }
 }

@@ -60,27 +60,54 @@ class HarvestController extends StateNotifier<List<HarvestEntry>> {
   final String? activeKumbungId;
   final bool hasToken;
 
+  List<HarvestEntry> _sorted(List<HarvestEntry> items) {
+    return [...items]..sort((a, b) => b.dateTime.compareTo(a.dateTime));
+  }
+
   Future<void> fetchRemote() async {
     final remoteList = await _repository.fetchRemoteHistory(
       kumbungId: activeKumbungId,
     );
     if (remoteList != null) {
-      state = remoteList..sort((a, b) => b.dateTime.compareTo(a.dateTime));
+      state = _sorted(remoteList);
     }
   }
 
   void refresh() => state = _repository.getHistory();
 
   Future<void> add(HarvestEntry entry) async {
-    state = [entry, ...state]
-      ..sort((a, b) => b.dateTime.compareTo(a.dateTime));
-    await _repository.createHarvest(entry, kumbungId: activeKumbungId);
+    state = _sorted([entry, ...state]);
+    final saved = await _repository.createHarvest(
+      entry,
+      kumbungId: activeKumbungId,
+    );
+    if (saved != null) {
+      state = _sorted([
+        for (final item in state)
+          if (item.id == entry.id) saved else item,
+      ]);
+    }
   }
 
   void addHarvest(HarvestEntry entry) => add(entry);
 
-  void remove(String id) {
+  Future<void> updateEntry(HarvestEntry updated) async {
+    state = _sorted([
+      for (final item in state)
+        if (item.id == updated.id) updated else item,
+    ]);
+    final remoteUpdated = await _repository.updateHarvest(updated);
+    if (remoteUpdated != null) {
+      state = _sorted([
+        for (final item in state)
+          if (item.id == updated.id) remoteUpdated else item,
+      ]);
+    }
+  }
+
+  Future<void> remove(String id) async {
     state = state.where((entry) => entry.id != id).toList();
+    await _repository.deleteHarvest(id);
   }
 
   void removeHarvest(String id) => remove(id);

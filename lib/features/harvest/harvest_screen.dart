@@ -137,18 +137,18 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _date,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
-    );
+    final picked = await _pickValidHarvestDate(context, _date);
     if (picked != null) {
       setState(() => _date = picked);
     }
   }
 
   void _save() {
+    if (isHarvestDateInFuture(_date)) {
+      _showErrorSnackBar('Tanggal panen tidak boleh melebihi hari ini.');
+      return;
+    }
+
     final now = DateTime.now();
     final harvestDateTime = DateTime(
       _date.year,
@@ -200,6 +200,125 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scheduleTourForCurrentSubTab(delay: const Duration(milliseconds: 450));
     });
+  }
+
+  void _showErrorSnackBar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        backgroundColor: AppColors.danger600,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showEditHarvestSheet(HarvestEntry entry) async {
+    final updated = await showModalBottomSheet<HarvestEntry>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _EditHarvestSheet(
+        entry: entry,
+        quickPrices: _quickPrices,
+      ),
+    );
+    if (updated == null || !mounted) return;
+    await ref.read(harvestControllerProvider.notifier).updateEntry(updated);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Data panen ${FormatHelper.kg(updated.weightKg)} (${FormatHelper.rupiah(updated.grossIncome)}) diperbarui.',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        backgroundColor: AppColors.primary800,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteHarvest(HarvestEntry entry) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.bg,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
+        title: Text(
+          'Hapus Catatan Panen?',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        content: Text(
+          'Catatan panen ${entry.date} (${FormatHelper.kg(entry.weightKg)} · ${FormatHelper.rupiah(entry.grossIncome)}) akan dihapus permanen.',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 13.5,
+            color: AppColors.textSecondary,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              'Batal',
+              style: GoogleFonts.plusJakartaSans(
+                fontWeight: FontWeight.w600,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+          TextButton(
+            key: const Key('confirm-delete-harvest-button'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(
+              'Hapus',
+              style: GoogleFonts.plusJakartaSans(
+                fontWeight: FontWeight.w700,
+                color: AppColors.danger600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await ref.read(harvestControllerProvider.notifier).remove(entry.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Catatan panen berhasil dihapus.',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        backgroundColor: AppColors.primary800,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+    );
   }
 
   @override
@@ -268,7 +387,7 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
             if (_selectedTab == 0)
               _buildFormTab()
             else
-              _buildHistoryTab(history),
+              _buildHistoryTab(history, canModify: true),
           ] else ...[
             Container(
               key: _readOnlyBannerKey,
@@ -300,7 +419,7 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.sectionGap),
-            _buildHistoryTab(history),
+            _buildHistoryTab(history, canModify: false),
           ],
         ],
       ),
@@ -362,7 +481,10 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
     );
   }
 
-  Widget _buildHistoryTab(List<HarvestEntry> history) {
+  Widget _buildHistoryTab(
+    List<HarvestEntry> history, {
+    required bool canModify,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -636,7 +758,8 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
             ),
           )
         else
-          ..._sortHistory(history).map((entry) => _buildHistoryCard(entry)),
+          ..._sortHistory(history)
+              .map((entry) => _buildHistoryCard(entry, canModify: canModify)),
 
         const SizedBox(height: AppSpacing.s4),
         Row(
@@ -845,7 +968,10 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
     );
   }
 
-  Widget _buildHistoryCard(HarvestEntry entry) {
+  Widget _buildHistoryCard(
+    HarvestEntry entry, {
+    required bool canModify,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.s3),
       child: NeuSurface(
@@ -971,6 +1097,32 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
                     ),
                   ],
                 ),
+              ),
+            ],
+
+            if (canModify) ...[
+              const SizedBox(height: AppSpacing.s3),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  _CardActionPill(
+                    key: Key('edit-harvest-${entry.id}'),
+                    icon: Icons.edit_outlined,
+                    label: 'Ubah',
+                    color: AppColors.primary800,
+                    backgroundColor: AppColors.primary100.withValues(alpha: 0.65),
+                    onTap: () => _showEditHarvestSheet(entry),
+                  ),
+                  const SizedBox(width: AppSpacing.s2),
+                  _CardActionPill(
+                    key: Key('delete-harvest-${entry.id}'),
+                    icon: Icons.delete_outline_rounded,
+                    label: 'Hapus',
+                    color: AppColors.danger600,
+                    backgroundColor: const Color(0xFFFDE8E8),
+                    onTap: () => _confirmDeleteHarvest(entry),
+                  ),
+                ],
               ),
             ],
           ],
@@ -1339,6 +1491,451 @@ const _namaBulan = <String>[
   'Nov',
   'Des',
 ];
+
+/// Memastikan tanggal panen tidak melebihi hari kalender saat ini (tidak di masa depan).
+bool isHarvestDateInFuture(DateTime date, {DateTime? now}) {
+  final ref = now ?? DateTime.now();
+  final targetDay = DateTime(date.year, date.month, date.day);
+  final today = DateTime(ref.year, ref.month, ref.day);
+  return targetDay.isAfter(today);
+}
+
+Future<DateTime?> _pickValidHarvestDate(
+  BuildContext context,
+  DateTime current,
+) {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final currentDay = DateTime(current.year, current.month, current.day);
+  final initial = currentDay.isAfter(today) ? today : currentDay;
+  return showDatePicker(
+    context: context,
+    initialDate: initial,
+    firstDate: DateTime(2020),
+    lastDate: today,
+  );
+}
+
+class _CardActionPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Color backgroundColor;
+  final VoidCallback onTap;
+
+  const _CardActionPill({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.backgroundColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: backgroundColor,
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: color),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EditHarvestSheet extends StatefulWidget {
+  final HarvestEntry entry;
+  final List<int> quickPrices;
+
+  const _EditHarvestSheet({
+    required this.entry,
+    required this.quickPrices,
+  });
+
+  @override
+  State<_EditHarvestSheet> createState() => _EditHarvestSheetState();
+}
+
+class _EditHarvestSheetState extends State<_EditHarvestSheet> {
+  late DateTime _dateTime;
+  late double _weight;
+  late int _price;
+  late final TextEditingController _weightCtrl;
+  late final TextEditingController _noteCtrl;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _dateTime = widget.entry.dateTime;
+    _weight = widget.entry.weightKg;
+    _price = widget.entry.pricePerKg;
+    _weightCtrl = TextEditingController(
+      text: widget.entry.weightKg == widget.entry.weightKg.roundToDouble()
+          ? widget.entry.weightKg.toStringAsFixed(0)
+          : widget.entry.weightKg.toString(),
+    );
+    _noteCtrl = TextEditingController(text: widget.entry.note ?? '');
+  }
+
+  @override
+  void dispose() {
+    _weightCtrl.dispose();
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  int get _previewIncome => (_weight * _price).round();
+
+  Future<void> _pickDate() async {
+    final picked = await _pickValidHarvestDate(context, _dateTime);
+    if (picked != null) {
+      setState(() {
+        _dateTime = DateTime(
+          picked.year,
+          picked.month,
+          picked.day,
+          _dateTime.hour,
+          _dateTime.minute,
+          _dateTime.second,
+        );
+        _errorText = null;
+      });
+    }
+  }
+
+  void _submit() {
+    if (isHarvestDateInFuture(_dateTime)) {
+      setState(
+        () => _errorText = 'Tanggal panen tidak boleh melebihi hari ini.',
+      );
+      return;
+    }
+    if (_weight <= 0) {
+      setState(() => _errorText = 'Berat panen harus lebih dari 0 Kg.');
+      return;
+    }
+
+    final trimmedNote = _noteCtrl.text.trim();
+    final updated = widget.entry.copyWith(
+      dateTime: _dateTime,
+      weightKg: _weight,
+      pricePerKg: _price,
+      grossIncome: _previewIncome,
+      note: trimmedNote,
+      clearNote: trimmedNote.isEmpty,
+    );
+    Navigator.of(context).pop(updated);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.bg,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.card),
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pagePaddingX,
+          14,
+          AppSpacing.pagePaddingX,
+          24,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceInset,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary100,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.edit_note_rounded,
+                      color: AppColors.primary800,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.s3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Ubah Catatan Panen',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          'Koreksi tanggal, berat, harga, atau catatan panen',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.s4),
+              NeuSurface(
+                variant: NeuVariant.inset,
+                radius: AppRadius.tile,
+                child: InkWell(
+                  key: const Key('edit-harvest-date-button'),
+                  borderRadius: BorderRadius.circular(AppRadius.tile),
+                  onTap: _pickDate,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s4,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.calendar_month_rounded,
+                          size: 20,
+                          color: AppColors.primary800,
+                        ),
+                        const SizedBox(width: AppSpacing.s3),
+                        Expanded(
+                          child: Text(
+                            _formatTanggalPanjang(_dateTime),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.expand_more_rounded,
+                          color: AppColors.primary800,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s3),
+              Text(
+                'Berat (Kg)',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              NeuSurface(
+                variant: NeuVariant.inset,
+                radius: AppRadius.tile,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.s4,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('edit-harvest-weight-input'),
+                        controller: _weightCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                        ],
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          border: InputBorder.none,
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                        onChanged: (val) {
+                          final normalized = val.trim().replaceAll(',', '.');
+                          final parsed = double.tryParse(normalized) ?? 0.0;
+                          setState(() {
+                            _weight = parsed < 0 ? 0.0 : parsed;
+                            _errorText = null;
+                          });
+                        },
+                      ),
+                    ),
+                    Text(
+                      'Kg',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s3),
+              Text(
+                'Harga Jual per Kg',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              CurrencyField(
+                value: _price,
+                onChange: (value) => setState(() => _price = value),
+              ),
+              const SizedBox(height: AppSpacing.s2),
+              Row(
+                children: [
+                  for (final price in widget.quickPrices)
+                    Padding(
+                      padding: const EdgeInsets.only(right: AppSpacing.s2),
+                      child: AppChip(
+                        label: '${price ~/ 1000}k',
+                        selected: _price == price,
+                        onPress: () => setState(() => _price = price),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.s3),
+              Text(
+                'Catatan (Opsional)',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              NeuSurface(
+                variant: NeuVariant.inset,
+                radius: AppRadius.tile,
+                padding: const EdgeInsets.all(AppSpacing.s3),
+                child: TextField(
+                  key: const Key('edit-harvest-note-input'),
+                  controller: _noteCtrl,
+                  maxLines: 2,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13.5,
+                    color: AppColors.textPrimary,
+                  ),
+                  decoration: const InputDecoration(
+                    isCollapsed: true,
+                    border: InputBorder.none,
+                    hintText: 'Tulis catatan panen...',
+                  ),
+                ),
+              ),
+              if (_errorText != null) ...[
+                const SizedBox(height: AppSpacing.s2),
+                Text(
+                  _errorText!,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.danger600,
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.s3),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(AppSpacing.s3),
+                decoration: BoxDecoration(
+                  color: AppColors.primary100.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(AppRadius.tile),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Estimasi Pendapatan',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    Text(
+                      FormatHelper.rupiah(_previewIncome),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primary800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s4),
+              ActionButton(
+                key: const Key('save-edit-harvest-button'),
+                label: 'Simpan Perubahan',
+                icon: Icons.check_rounded,
+                variant: ActionVariant.primary,
+                fullWidth: true,
+                onPress: _submit,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// "Kamis, 24 Okt 2024" (DESIGN.md §7).
 String _formatTanggalPanjang(DateTime date) {

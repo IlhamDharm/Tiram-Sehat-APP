@@ -1,13 +1,48 @@
 """Harvest service."""
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 from app.core.database import fetch_one, with_transaction
 from app.core.exceptions import AppException
 from app.modules.harvests import repository
 from app.modules.harvests.schemas import CreateHarvestRequest, UpdateHarvestRequest
 
+_WIB_TZ = timezone(timedelta(hours=7))
+
+
+def validate_harvest_date_not_future(
+    raw_harvested_at: str,
+    *,
+    today_wib: datetime | None = None,
+) -> None:
+    """Reject harvest timestamps whose Asia/Jakarta calendar date is after today."""
+    cleaned = (raw_harvested_at or "").strip()
+    if not cleaned:
+        raise AppException(400, "VALIDATION_ERROR", "Tanggal panen wajib diisi")
+
+    iso_candidate = f"{cleaned[:-1]}+00:00" if cleaned.endswith(("Z", "z")) else cleaned
+    try:
+        parsed = datetime.fromisoformat(iso_candidate)
+    except ValueError as exc:
+        raise AppException(
+            400, "VALIDATION_ERROR", "Format tanggal panen tidak valid"
+        ) from exc
+
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=_WIB_TZ)
+
+    ref_now = today_wib or datetime.now(_WIB_TZ)
+    if parsed.astimezone(_WIB_TZ).date() > ref_now.astimezone(_WIB_TZ).date():
+        raise AppException(
+            400,
+            "VALIDATION_ERROR",
+            "Tanggal panen tidak boleh melebihi hari ini",
+        )
+
 
 async def create_harvest(user_id: str, payload: CreateHarvestRequest) -> dict:
+    validate_harvest_date_not_future(payload.harvested_at)
     gross_income = int(round(payload.weight_kg * payload.price_per_kg))
 
     kumbung_id = payload.kumbung_id
@@ -108,11 +143,13 @@ async def update_harvest(
     user_id: str | None = None,
 ) -> dict:
     existing = await get_harvest(harvest_id, user_id=user_id)
-    update_data = {}
+    update_data: dict = {}
     if payload.harvested_at is not None:
+        validate_harvest_date_not_future(payload.harvested_at)
         update_data["harvested_at"] = payload.harvested_at
-    if payload.note is not None:
-        update_data["note"] = payload.note
+    if "note" in payload.model_fields_set:
+        clean_note = (payload.note or "").strip()
+        update_data["note"] = clean_note if clean_note else None
 
     weight = payload.weight_kg if payload.weight_kg is not None else existing["weight_kg"]
     price = payload.price_per_kg if payload.price_per_kg is not None else existing["price_per_kg"]
@@ -127,6 +164,8 @@ async def update_harvest(
         )
 
     res = await with_transaction(_up)
+    if not res:
+        raise AppException(404, "NOT_FOUND", "Data panen tidak ditemukan")
     return res
 
 

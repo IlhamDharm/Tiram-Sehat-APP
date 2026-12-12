@@ -91,7 +91,7 @@ async def update_harvest(
     sets = []
     params: dict = {"id": harvest_id, "now": datetime.now(timezone.utc)}
     for k, v in data.items():
-        if v is not None:
+        if v is not None or k == "note":
             sets.append(f"{k} = %({k})s")
             params[k] = v
     sets.append("updated_at = %(now)s")
