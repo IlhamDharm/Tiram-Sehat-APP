@@ -42,8 +42,9 @@ void main() {
 
   group('TiramSehat E2E User Journey', () {
     testWidgets(
-      'TC-01 s/d TC-06: Onboarding -> Login (Negative & Positive) -> Beranda -> Buku Panen -> Laporan -> Riwayat -> Logout',
+      'TC-01 s/d TC-06: Onboarding -> Login (Negative & Positive) -> Beranda -> Transaksi -> Laporan -> Riwayat -> Logout',
       (WidgetTester tester) async {
+        try {
         // 1. Jalankan aplikasi penuh
         await app.main();
         await tester.pump(const Duration(milliseconds: 1200));
@@ -104,16 +105,18 @@ void main() {
         await dismissTourIfVisible(tester);
 
         // TC-02: Verifikasi Dashboard Beranda
-        expect(find.text('Buku Panen'), findsOneWidget);
+        expect(find.text('Transaksi'), findsOneWidget);
         expect(find.text('Laporan'), findsOneWidget);
         expect(find.text('Riwayat'), findsOneWidget);
 
-        // TC-03: Buku Panen (Input -> Estimasi Realtime -> Simpan -> Riwayat & Kas)
-        await tester.tap(find.text('Buku Panen'));
+        // TC-03: Transaksi (Catat Panen -> Penjualan -> Riwayat & Kas)
+        await tester.tap(find.text('Transaksi'));
         await tester.pump(const Duration(milliseconds: 600));
         await dismissTourIfVisible(tester);
 
-        expect(find.text('Catat Hasil Panen'), findsOneWidget);
+        expect(find.text('Catat Panen'), findsOneWidget);
+        expect(find.text('Penjualan'), findsOneWidget);
+        expect(find.text('Riwayat & Kas'), findsOneWidget);
 
         final weightField = find.byKey(const ValueKey('harvest-weight-input'));
         await tester.ensureVisible(weightField);
@@ -121,12 +124,33 @@ void main() {
         FocusManager.instance.primaryFocus?.unfocus();
         await tester.pump(const Duration(milliseconds: 500));
 
-        final saveHarvestBtn = find.text('Simpan Data Panen');
+        final saveHarvestBtn = find.byKey(const Key('save-harvest-button'));
         await tester.ensureVisible(saveHarvestBtn);
         await tester.pump(const Duration(milliseconds: 300));
         await tester.tap(saveHarvestBtn);
         await tester.pump(const Duration(seconds: 2));
+        await dismissTourIfVisible(tester);
 
+        // Otomatis pindah ke tab Penjualan -> catat penjualan 10 Kg
+        final saleWeightField = find.byKey(const Key('sale-weight-input'));
+        if (saleWeightField.evaluate().isNotEmpty) {
+          await tester.ensureVisible(saleWeightField);
+          await tester.enterText(saleWeightField, '10');
+          FocusManager.instance.primaryFocus?.unfocus();
+          await tester.pump(const Duration(milliseconds: 400));
+
+          final saveSaleBtn = find.byKey(const Key('save-sale-button'));
+          await tester.ensureVisible(saveSaleBtn);
+          await tester.tap(saveSaleBtn);
+          await tester.pump(const Duration(seconds: 2));
+        }
+
+        // Scroll kembali ke atas agar tab Riwayat & Kas terlihat sebelum diketuk
+        final riwayatTab = find.text('Riwayat & Kas');
+        await tester.ensureVisible(riwayatTab);
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(riwayatTab);
+        await tester.pump(const Duration(milliseconds: 800));
         expect(find.text('Catatan Riwayat Petik & Kas'), findsOneWidget);
         await dismissTourIfVisible(tester);
 
@@ -179,6 +203,9 @@ void main() {
           timeout: const Duration(seconds: 10),
         );
         expect(backToLogin, isTrue, reason: 'Setelah logout harus kembali ke LoginScreen');
+        } finally {
+          app.disposeAppSemanticsHandle();
+        }
       },
     );
   });

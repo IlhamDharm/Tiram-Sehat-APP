@@ -82,7 +82,13 @@ def export_excel(results: dict[str, Any], out_path: Path = DEFAULT_OUT) -> Path:
         c.border = THIN_BORDER
         c.alignment = Alignment(horizontal="center", vertical="center")
 
-    tools = ["Espresso", "Appium", "Flutter integration_test"]
+    base_tools = ["Espresso", "Appium", "Flutter integration_test"]
+    extra_tools = []
+    for c in cases:
+        t = c.get("tool")
+        if t and t not in base_tools and t not in extra_tools:
+            extra_tools.append(t)
+    tools = base_tools + extra_tools
     for tool in tools:
         t_cases = [c for c in cases if c.get("tool") == tool]
         p = sum(1 for c in t_cases if c.get("status") == "PASS")

@@ -8,9 +8,16 @@ import 'core/tour/tour_controller.dart';
 import 'core/tour/tour_storage.dart';
 import 'features/auth/onboarding_screen.dart';
 
+SemanticsHandle? _appSemanticsHandle;
+
+void disposeAppSemanticsHandle() {
+  _appSemanticsHandle?.dispose();
+  _appSemanticsHandle = null;
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SemanticsBinding.instance.ensureSemantics();
+  _appSemanticsHandle ??= SemanticsBinding.instance.ensureSemantics();
   await AppEnv.load();
   final prefs = await SharedPreferences.getInstance();
   final tourStorage = SharedPreferencesTourStorage(prefs);
