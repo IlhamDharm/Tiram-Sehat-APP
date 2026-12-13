@@ -154,17 +154,14 @@ class _LoginScreenState extends State<LoginScreen>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        backgroundColor:
-            isWarning ? const Color(0xFF5D2E14) : AppColors.danger600,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        backgroundColor: isWarning
+            ? const Color(0xFF5D2E14)
+            : AppColors.danger600,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         content: Row(
           children: [
             Icon(
-              isWarning
-                  ? Icons.cloud_off_rounded
-                  : Icons.error_outline_rounded,
+              isWarning ? Icons.cloud_off_rounded : Icons.error_outline_rounded,
               color: Colors.white,
               size: 20,
             ),
@@ -272,14 +269,11 @@ class _LoginScreenState extends State<LoginScreen>
         final code = res.error?.code ?? 'AUTH_ERROR';
         final String message;
         if (code == 'UNAUTHENTICATED' || code == 'http_401') {
-          message =
-              'Nomor WhatsApp / ID Petani atau PIN salah. Silakan periksa kembali.';
+          message = 'Nomor WhatsApp / ID Petani atau PIN salah. Silakan periksa kembali.';
         } else if (code == 'ROLE_MISMATCH' || code == 'http_403') {
-          message = res.error?.message ??
-              'Role akun tidak sesuai pilihan Anda. Silakan ganti pilihan role.';
+          message = res.error?.message ?? 'Role akun tidak sesuai pilihan Anda. Silakan ganti pilihan role.';
         } else if (code == 'http_422' || code == 'VALIDATION_ERROR') {
-          message =
-              'Format Nomor WhatsApp / ID Petani atau PIN tidak valid (4–8 angka).';
+          message = 'Format Nomor WhatsApp / ID Petani atau PIN tidak valid (4–8 angka).';
         } else {
           message = res.error?.message ?? 'Login gagal. Silakan coba lagi.';
         }
@@ -512,19 +506,20 @@ class _LoginScreenState extends State<LoginScreen>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // Field 1: Nomor WhatsApp / ID Petani
+                              // Field 1: Nomor WhatsApp
                               _buildFieldLabel(
                                 icon: Icons.badge_outlined,
-                                label: 'Nomor WhatsApp / ID Petani',
+                                label: 'Nomor WhatsApp',
                               ),
                               const SizedBox(height: AppSpacing.s2 + 2),
                               _buildInputField(
                                 controller: _phoneOrIdController,
                                 prefixIcon: Icons.phone_outlined,
-                                hintText: 'Contoh: 0812×xxx atau P-01',
+                                hintText: 'Contoh: 0812xxxx',
                                 keyboardType: TextInputType.text,
                                 textInputAction: TextInputAction.next,
-                                hasError: _errorMessage != null && !_isOfflineOffer,
+                                hasError:
+                                    _errorMessage != null && !_isOfflineOffer,
                                 onChanged: (_) => _clearError(),
                               ),
                               const SizedBox(height: AppSpacing.s4 + 2),
@@ -542,7 +537,8 @@ class _LoginScreenState extends State<LoginScreen>
                                 obscureText: _isObscurePin,
                                 keyboardType: TextInputType.number,
                                 textInputAction: TextInputAction.done,
-                                hasError: _errorMessage != null && !_isOfflineOffer,
+                                hasError:
+                                    _errorMessage != null && !_isOfflineOffer,
                                 onChanged: (_) => _clearError(),
                                 onSubmitted: (_) => _handleLogin(),
                                 suffixWidget: GestureDetector(
@@ -777,12 +773,11 @@ class _LoginScreenState extends State<LoginScreen>
 
   Widget _buildInlineErrorBanner() {
     final isWarning = _isOfflineOffer;
-    final bgColor =
-        isWarning ? const Color(0xFFFEF3DC) : AppColors.danger100;
-    final borderColor =
-        isWarning ? const Color(0xFFF7D59A) : AppColors.dangerBorder;
-    final textColor =
-        isWarning ? const Color(0xFF92530A) : AppColors.danger600;
+    final bgColor = isWarning ? const Color(0xFFFEF3DC) : AppColors.danger100;
+    final borderColor = isWarning
+        ? const Color(0xFFF7D59A)
+        : AppColors.dangerBorder;
+    final textColor = isWarning ? const Color(0xFF92530A) : AppColors.danger600;
 
     return Container(
       width: double.infinity,
@@ -796,9 +791,7 @@ class _LoginScreenState extends State<LoginScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            isWarning
-                ? Icons.cloud_off_rounded
-                : Icons.error_outline_rounded,
+            isWarning ? Icons.cloud_off_rounded : Icons.error_outline_rounded,
             size: 18,
             color: textColor,
           ),
@@ -825,8 +818,10 @@ class _LoginScreenState extends State<LoginScreen>
           ? null
           : () {
               try {
-                final container =
-                    ProviderScope.containerOf(context, listen: false);
+                final container = ProviderScope.containerOf(
+                  context,
+                  listen: false,
+                );
                 container.read(currentUserProvider.notifier).state = AuthUser(
                   id: 'offline-user',
                   name: _selectedRole.label,
@@ -959,7 +954,9 @@ class _LoginScreenState extends State<LoginScreen>
               Icon(
                 icon,
                 size: 18,
-                color: isSelected ? AppColors.textOnPrimary : AppColors.textMuted,
+                color: isSelected
+                    ? AppColors.textOnPrimary
+                    : AppColors.textMuted,
               ),
               const SizedBox(width: 6),
               Text(
@@ -967,8 +964,9 @@ class _LoginScreenState extends State<LoginScreen>
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
-                  color:
-                      isSelected ? AppColors.textOnPrimary : AppColors.textSecondary,
+                  color: isSelected
+                      ? AppColors.textOnPrimary
+                      : AppColors.textSecondary,
                 ),
               ),
             ],
