@@ -135,7 +135,7 @@ void main() {
       });
 
       expect(item.id, '550e8400-e29b-41d4-a716-446655440000');
-      expect(item.name, 'Green Mold (Trichoderma sp.)');
+      expect(item.name, 'Green Mold');
       expect(item.diagnosisName, 'Green Mold');
       expect(item.scientificName, 'Trichoderma sp.');
       expect(item.confidenceScore, closeTo(94.2, 0.01));

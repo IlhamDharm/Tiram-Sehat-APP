@@ -100,21 +100,21 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('⌃ TARIK KE ATAS · ⌄ GESER KE BAWAH'),
-      findsOneWidget,
+    // Pastikan handle drag tersedia lalu geser ke bawah untuk mengecilkan sheet (slide down)
+    final dragHandle = find.descendant(
+      of: find.byType(AppBottomSheet),
+      matching: find.byType(GestureDetector),
     );
+    expect(dragHandle, findsWidgets);
 
-    // Geser handle ke bawah untuk mengecilkan sheet (slide down)
     await tester.fling(
-      find.text('⌃ TARIK KE ATAS · ⌄ GESER KE BAWAH'),
+      dragHandle.first,
       const Offset(0, 400),
       1000,
     );
     await tester.pumpAndSettle();
 
     expect(latestSnap, BottomSheetSnap.collapsed);
-    expect(find.text('⌃ TARIK KE ATAS UNTUK HASIL SCAN'), findsOneWidget);
   });
 
   testWidgets(

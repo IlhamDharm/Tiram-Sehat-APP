@@ -66,7 +66,7 @@ void main() {
     expect(find.text('Riwayat Panen & Kas'), findsOneWidget);
     expect(find.text('Simpan Data Panen'), findsNothing);
     expect(
-      find.textContaining('Anda masuk sebagai Petani (Hanya Lihat)'),
+      find.textContaining('Anda masuk sebagai Petani (Mode Lihat Saja)'),
       findsOneWidget,
     );
 

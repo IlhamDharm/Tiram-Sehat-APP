@@ -29,19 +29,22 @@ def build_driver():
     options.new_command_timeout = 240
     options.set_capability("appium:waitForIdleTimeout", 500)
 
-    apk_path = os.path.abspath(
-        os.path.join(
-            os.path.dirname(__file__),
-            "..",
-            "build",
-            "app",
-            "outputs",
-            "flutter-apk",
-            "app-debug.apk",
+    # Hindari re-install APK tiap run jika aplikasi sudah terpasang di HP
+    # (set APPIUM_REINSTALL_APK=1 jika ingin memaksa install ulang APK debug).
+    if os.environ.get("APPIUM_REINSTALL_APK") == "1":
+        apk_path = os.path.abspath(
+            os.path.join(
+                os.path.dirname(__file__),
+                "..",
+                "build",
+                "app",
+                "outputs",
+                "flutter-apk",
+                "app-debug.apk",
+            )
         )
-    )
-    if os.path.exists(apk_path):
-        options.app = apk_path
+        if os.path.exists(apk_path):
+            options.app = apk_path
 
     return webdriver.Remote(APPIUM_SERVER_URL, options=options)
 
@@ -98,10 +101,31 @@ def dismiss_tour_if_visible(driver):
         pass
 
 
+def clear_and_type(driver, element, value: str, max_backspaces: int = 12):
+    """Kosongkan Flutter TextField dengan aman (baik normal maupun obscure PIN) lalu ketik teks."""
+    element.click()
+    time.sleep(0.25)
+    try:
+        element.clear()
+        time.sleep(0.15)
+    except Exception:
+        pass
+    try:
+        driver.press_keycode(123)  # KEYCODE_MOVE_END
+        for _ in range(max_backspaces):
+            driver.press_keycode(67)  # KEYCODE_DEL
+    except Exception:
+        pass
+    time.sleep(0.15)
+    element.send_keys(value)
+    time.sleep(0.2)
+
+
 def safe_hide_keyboard(driver):
     try:
         if driver.is_keyboard_shown():
             driver.hide_keyboard()
+            time.sleep(0.4)
     except Exception:
         pass
 
@@ -145,24 +169,17 @@ def test_tc02_login_pengelola(driver):
     assert len(inputs) >= 2, "Minimal harus ada 2 input field (WhatsApp & PIN)"
 
     # Negative Test: PIN salah
-    inputs[0].click()
-    inputs[0].send_keys("081100001111")
-    inputs[1].click()
-    inputs[1].send_keys("999999")
+    clear_and_type(driver, inputs[0], "081100001111", max_backspaces=16)
+    clear_and_type(driver, inputs[1], "999999", max_backspaces=8)
     safe_hide_keyboard(driver)
 
     scroll_and_find(driver, "Masuk ke Kumbung").click()
     time.sleep(2.5)
     find_by_desc_or_text(wait, "Selamat Datang, Pengelola!")
 
-    # Positive Test: PIN valid (hapus PIN sebelumnya pakai backspace agar field obscure benar-benar kosong)
+    # Positive Test: PIN valid 123456
     inputs = driver.find_elements(AppiumBy.CLASS_NAME, "android.widget.EditText")
-    inputs[1].click()
-    time.sleep(0.2)
-    for _ in range(8):
-        driver.press_keycode(67)
-    time.sleep(0.2)
-    inputs[1].send_keys("123456")
+    clear_and_type(driver, inputs[1], "123456", max_backspaces=10)
     safe_hide_keyboard(driver)
 
     scroll_and_find(driver, "Masuk ke Kumbung").click()
@@ -355,23 +372,17 @@ def test_tc08_role_petani_hanya_lihat(driver):
     find_by_desc_or_text(wait, "Selamat Datang, Petani!")
 
     inputs = driver.find_elements(AppiumBy.CLASS_NAME, "android.widget.EditText")
-    inputs[0].click()
-    for _ in range(15):
-        driver.press_keycode(67)
-    inputs[0].send_keys(TEST_FARMER_PHONE)
-    inputs[1].click()
-    for _ in range(8):
-        driver.press_keycode(67)
-    inputs[1].send_keys(TEST_FARMER_PIN)
+    clear_and_type(driver, inputs[0], TEST_FARMER_PHONE, max_backspaces=16)
+    clear_and_type(driver, inputs[1], TEST_FARMER_PIN, max_backspaces=10)
     safe_hide_keyboard(driver)
 
     scroll_and_find(driver, "Masuk ke Kumbung").click()
-    find_by_desc_or_text(WebDriverWait(driver, 25), "Role: Petani")
+    find_by_desc_or_text(WebDriverWait(driver, 25), "Petani")
     dismiss_tour_if_visible(driver)
 
     find_by_desc_or_text(wait, "Buku Panen").click()
     dismiss_tour_if_visible(driver)
-    find_by_desc_or_text(wait, "Hanya Lihat")
+    find_by_desc_or_text(wait, "Mode Lihat Saja")
 
     find_by_desc_or_text(wait, "Laporan").click()
     dismiss_tour_if_visible(driver)

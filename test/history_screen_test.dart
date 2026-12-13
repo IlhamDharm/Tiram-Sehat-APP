@@ -85,7 +85,7 @@ void main() {
     // Pastikan judul dan subtitle tampil
     expect(find.text('Riwayat Deteksi Baglog'), findsOneWidget);
     expect(
-      find.text('Arsip inspeksi kamera & diagnosis on-device'),
+      find.text('Riwayat inspeksi kamera & diagnosis on-device'),
       findsOneWidget,
     );
 
@@ -144,8 +144,8 @@ void main() {
     await tester.enterText(locationFields.at(2), '4');
     await tester.pump();
 
-    // Pilih kondisi Cobweb Mold
-    await tester.tap(find.text('Cobweb Mold'));
+    // Pilih kondisi Black Mold (preset aktif: Green Mold & Black Mold)
+    await tester.tap(find.text('Black Mold'));
     await tester.pump();
 
     // Scroll ke tombol simpan dan simpan
@@ -156,7 +156,7 @@ void main() {
 
     // Kembali ke HistoryScreen dan pastikan item baru muncul
     expect(find.byType(HistoryScreen), findsOneWidget);
-    expect(find.text('Cobweb Mold (Dactylium dendroides)'), findsOneWidget);
+    expect(find.text('Black Mold (Rhizopus sp.)'), findsOneWidget);
   });
 
   testWidgets('Detail riwayat hasil scan kamera menyembunyikan Area / Lokasi Gejala pada Baglog',

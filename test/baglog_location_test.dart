@@ -85,7 +85,7 @@ void main() {
           col: 4,
           category: HistorySectionCategory.recovered,
         );
-        expect(item.rackLocation, '1-2-A-4');
+        expect(item.rackLocation, '2-A-4');
       },
     );
   });

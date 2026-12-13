@@ -36,8 +36,8 @@ void main() {
     expect(find.text('Nomor WhatsApp / ID Petani'), findsOneWidget);
     expect(find.text('Contoh: 0812×xxx atau P-01'), findsOneWidget);
     expect(find.text('PIN Masuk'), findsOneWidget);
-    expect(find.text('Ketik 4–6 angka PIN'), findsOneWidget);
-    expect(find.text('Lupa PIN?'), findsOneWidget);
+    expect(find.text('Ketik 4–8 angka PIN'), findsOneWidget);
+    expect(find.text('Lupa PIN Masuk?'), findsOneWidget);
     expect(find.text('Masuk ke Kumbung'), findsOneWidget);
     expect(find.text('Pengelola'), findsOneWidget);
     expect(find.text('Petani'), findsOneWidget);
@@ -90,19 +90,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final lupaPin = find.text('Lupa PIN?');
+    final lupaPin = find.text('Lupa PIN Masuk?');
     await tester.ensureVisible(lupaPin);
     await tester.tap(lupaPin);
     await tester.pumpAndSettle();
 
-    expect(find.text('Lupa PIN Masuk?'), findsOneWidget);
+    expect(find.text('Lupa PIN Masuk?'), findsWidgets);
     expect(find.text('Bantuan Pemulihan Akun Petani'), findsOneWidget);
     expect(find.text('Mengerti'), findsOneWidget);
 
     await tester.tap(find.text('Mengerti'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Lupa PIN Masuk?'), findsNothing);
+    expect(find.text('Bantuan Pemulihan Akun Petani'), findsNothing);
+    expect(find.text('Lupa PIN Masuk?'), findsOneWidget);
   });
 
   testWidgets('PIN kurang dari 4 digit ditolak dengan pesan validasi',
