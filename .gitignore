@@ -81,3 +81,5 @@ backend/.env.*
 
 # Backend Environment & Python Cache (legacy entrypoint)
 backend/venv/
+
+/backend/notebook
