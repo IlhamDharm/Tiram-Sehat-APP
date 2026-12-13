@@ -81,15 +81,12 @@ class _StartupSplashOverlayState extends State<StartupSplashOverlay>
 
   @override
   Widget build(BuildContext context) {
-    if (_completed) {
-      return widget.child;
-    }
-
     return Stack(
       fit: StackFit.expand,
       children: [
         widget.child,
-        IgnorePointer(
+        if (!_completed)
+          IgnorePointer(
           ignoring: _controller.value >= 0.77,
           child: AnimatedBuilder(
             animation: _controller,
@@ -235,7 +232,7 @@ class _StartupSplashOverlayState extends State<StartupSplashOverlay>
               );
             },
           ),
-        ),
+          ),
       ],
     );
   }
