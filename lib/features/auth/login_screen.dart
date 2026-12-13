@@ -7,6 +7,7 @@ import '../../core/auth/auth_session.dart';
 import '../../core/config/active_kumbung.dart';
 import '../../core/network/api_providers.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/components/farmer_cap_icon.dart';
 import '../../core/components/neu_surface.dart';
 import '../home/presentation/providers/home_provider.dart';
 import '../shell/app_shell.dart';
@@ -911,13 +912,11 @@ class _LoginScreenState extends State<LoginScreen>
         children: [
           _buildRoleOption(
             role: UserRole.pengelola,
-            icon: Icons.admin_panel_settings_rounded,
             label: 'Pengelola',
           ),
           const SizedBox(width: 4),
           _buildRoleOption(
             role: UserRole.petani,
-            icon: Icons.agriculture_rounded,
             label: 'Petani',
           ),
         ],
@@ -927,7 +926,6 @@ class _LoginScreenState extends State<LoginScreen>
 
   Widget _buildRoleOption({
     required UserRole role,
-    required IconData icon,
     required String label,
   }) {
     final isSelected = _selectedRole == role;
@@ -951,8 +949,8 @@ class _LoginScreenState extends State<LoginScreen>
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                icon,
+              RoleIcon(
+                role: role,
                 size: 18,
                 color: isSelected
                     ? AppColors.textOnPrimary
