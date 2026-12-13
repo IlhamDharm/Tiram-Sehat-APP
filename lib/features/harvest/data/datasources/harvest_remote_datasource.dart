@@ -12,6 +12,9 @@ class HarvestRemoteDataSource {
   }) async {
     final res = await _api.post('/api/v1/harvests', body: {
       'harvested_at': entry.dateTime.toIso8601String(),
+      'transaction_type': entry.transactionType.apiValue,
+      if (entry.buyer != null && entry.buyer!.isNotEmpty)
+        'buyer_name': entry.buyer,
       'weight_kg': entry.weightKg,
       'price_per_kg': entry.pricePerKg,
       'note': entry.note,
@@ -31,6 +34,8 @@ class HarvestRemoteDataSource {
       '/api/v1/harvests/${entry.id}',
       body: {
         'harvested_at': entry.dateTime.toIso8601String(),
+        'transaction_type': entry.transactionType.apiValue,
+        'buyer_name': entry.buyer ?? '',
         'weight_kg': entry.weightKg,
         'price_per_kg': entry.pricePerKg,
         'note': entry.note ?? '',
@@ -57,7 +62,7 @@ class HarvestRemoteDataSource {
       if (kumbungId != null && kumbungId.isNotEmpty) 'kumbung_id': kumbungId,
     });
     if (res.error != null || res.data == null) {
-      throw Exception(res.error?.message ?? 'Gagal memuat data panen');
+      throw Exception(res.error?.message ?? 'Gagal memuat data transaksi');
     }
 
     final list = res.data as List<dynamic>;

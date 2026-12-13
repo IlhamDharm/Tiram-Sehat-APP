@@ -93,6 +93,63 @@ void main() {
       // Thursday's chart point increases from 24.5 to 34.5
       expect(after.dailyKg[4], 34.5);
     });
+
+    test('Split harvest and multi-buyer sales do not double-count totalKg', () {
+      final container = ProviderContainer(
+        overrides: [
+          selectedReportDateProvider.overrideWith((ref) => DateTime(2024, 10, 24)),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final before = container.read(weeklyHarvestReportProvider);
+
+      // 50 Kg harvested on Thursday (price=0), then split sold: 20Kg@15k + 10Kg@12k + 20Kg@10k = Rp 620.000
+      final notifier = container.read(harvestListProvider.notifier);
+      notifier.addHarvest(
+        HarvestEntry(
+          id: 'hv-50',
+          dateTime: DateTime(2024, 10, 24, 8, 0),
+          transactionType: HarvestTransactionType.harvest,
+          weightKg: 50.0,
+          pricePerKg: 0,
+        ),
+      );
+      notifier.addHarvest(
+        HarvestEntry(
+          id: 'sl-1',
+          dateTime: DateTime(2024, 10, 24, 10, 0),
+          transactionType: HarvestTransactionType.sale,
+          buyer: 'Tengkulak Margo',
+          weightKg: 20.0,
+          pricePerKg: 15000,
+        ),
+      );
+      notifier.addHarvest(
+        HarvestEntry(
+          id: 'sl-2',
+          dateTime: DateTime(2024, 10, 24, 11, 0),
+          transactionType: HarvestTransactionType.sale,
+          buyer: 'SPPG',
+          weightKg: 10.0,
+          pricePerKg: 12000,
+        ),
+      );
+      notifier.addHarvest(
+        HarvestEntry(
+          id: 'sl-3',
+          dateTime: DateTime(2024, 10, 24, 12, 0),
+          transactionType: HarvestTransactionType.sale,
+          buyer: 'Pasar',
+          weightKg: 20.0,
+          pricePerKg: 10000,
+        ),
+      );
+
+      final after = container.read(weeklyHarvestReportProvider);
+      expect(after.totalKg, closeTo(before.totalKg + 50.0, 0.01));
+      expect(after.totalIncome, before.totalIncome + 620000);
+    });
   });
 }
 

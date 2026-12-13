@@ -69,7 +69,7 @@ class TourContent {
           targetKey: scanFabKey,
           title: 'Scan Baglog & Menu Utama',
           description:
-              'Gunakan tombol kamera ini untuk deteksi penyakit instan, serta bilah bawah untuk membuka Buku Panen, Laporan, dan Riwayat.',
+              'Gunakan tombol kamera ini untuk deteksi penyakit instan, serta bilah bawah untuk membuka Transaksi, Laporan, dan Riwayat.',
           icon: Icons.photo_camera_rounded,
           shape: TourHighlightShape.circle,
           highlightPadding: const EdgeInsets.all(8),
@@ -124,7 +124,7 @@ class TourContent {
         targetKey: scanFabKey,
         title: 'Tombol Scan & Menu Bawah',
         description:
-            'Ketuk tombol kamera kapan saja untuk memindai baglog, atau buka Buku Panen, Laporan, dan Riwayat dari bilah bawah.',
+            'Ketuk tombol kamera kapan saja untuk memindai baglog, atau buka Transaksi, Laporan, dan Riwayat dari bilah bawah.',
         icon: Icons.photo_camera_rounded,
         shape: TourHighlightShape.circle,
         highlightPadding: const EdgeInsets.all(8),
@@ -133,7 +133,7 @@ class TourContent {
     ];
   }
 
-  /// Tour Buku Panen: Form Catat Panen (khusus Pengelola).
+  /// Tour Transaksi: Form Catat Panen & Penjualan (khusus Pengelola).
   static List<TourStep> buildHarvestFormSteps({
     required GlobalKey tabsKey,
     required GlobalKey dateWeightKey,
@@ -144,9 +144,9 @@ class TourContent {
       TourStep(
         id: 'harvest_form_tabs',
         targetKey: tabsKey,
-        title: 'Catat Panen & Riwayat Kas',
+        title: 'Catat Panen, Penjualan & Riwayat Kas',
         description:
-            'Gunakan tab ini untuk berpindah antara formulir pencatatan harian dan daftar riwayat kas panen.',
+            'Gunakan tab ini untuk berpindah antara input berat panen (Kg), distribusi penjualan ke tiap pembeli, dan riwayat kas.',
         icon: Icons.menu_book_rounded,
         borderRadius: AppRadius.pill,
       ),
@@ -155,25 +155,25 @@ class TourContent {
         targetKey: dateWeightKey,
         title: 'Isi Berat Jamur Dipanen',
         description:
-            'Masukkan total berat jamur segar (Kg) hasil petik hari ini. Tanggal panen juga dapat diubah di kartu atasnya.',
+            'Masukkan total berat jamur segar (Kg) hasil petik. Stok ini nantinya dibagikan saat pencatatan di tab Penjualan.',
         icon: Icons.scale_rounded,
         borderRadius: AppRadius.tile,
       ),
       TourStep(
         id: 'harvest_form_price_estimate',
         targetKey: priceEstimateKey,
-        title: 'Harga Jual & Estimasi Otomatis',
+        title: 'Catatan & Monitoring Stok Siap Jual',
         description:
-            'Pilih nominal harga cepat atau ketik harga per Kg untuk menghitung estimasi pendapatan kotor secara otomatis.',
-        icon: Icons.sell_rounded,
+            'Pantau sisa stok hasil panen yang siap dijual ke pembeli (Tengkulak, SPPG, Pasar, dll.) dan tambahkan catatan panen bila perlu.',
+        icon: Icons.inventory_2_outlined,
         borderRadius: AppRadius.card,
       ),
       TourStep(
         id: 'harvest_form_save',
         targetKey: saveButtonKey,
-        title: 'Simpan Data Panen (Bisa Offline)',
+        title: 'Simpan Hasil Panen (Bisa Offline)',
         description:
-            'Ketuk untuk menyimpan catatan panen. Data tetap tersimpan aman di HP meski di dalam kumbung tanpa sinyal internet.',
+            'Ketuk untuk menyimpan stok panen harian lalu lanjutkan ke tab Penjualan untuk membagi penjualan ke pembeli.',
         icon: Icons.save_rounded,
         borderRadius: AppRadius.button,
         tooltipAlignment: TourTooltipAlignment.above,
