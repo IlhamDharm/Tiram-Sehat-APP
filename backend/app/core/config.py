@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     # ── Local TFLite Model ───────────────────────────
     PRELOAD_ML_MODEL: bool = True
     ML_MODEL_PATH: str = ""
-    ML_MODEL_VERSION: str = "unified-yolo-mobilenetv2-v8"
+    ML_MODEL_VERSION: str = "unified-yolo-mobilenetv2-v8.8.1"
 
     # ── CORS ─────────────────────────────────────────
     CORS_ORIGINS: str = "*"

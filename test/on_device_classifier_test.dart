@@ -9,11 +9,12 @@ void main() {
     OnDeviceClassifierService.setTestingDiseases(null);
   });
 
-  group('OnDeviceClassifierService unified v8 offline metadata & mapping', () {
-    test('asset model v8, labels.json, dan diseases.json konsisten di disk', () {
+  group('OnDeviceClassifierService unified v8.8.1 offline metadata & mapping', () {
+    test('asset model v8.8.1, labels.json, dan diseases.json konsisten di disk', () {
       final modelFile = File(OnDeviceClassifierService.modelAssetPath);
       expect(modelFile.existsSync(), isTrue);
-      expect(modelFile.lengthSync(), 10955104);
+      expect(modelFile.lengthSync(), 11208112);
+      expect(kUnifiedModelVersion, 'unified-yolo-mobilenetv2-v8.8.1');
 
       final labels = (jsonDecode(
         File(OnDeviceClassifierService.labelsAssetPath).readAsStringSync(),
