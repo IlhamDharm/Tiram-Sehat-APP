@@ -954,17 +954,13 @@ class _ResultView extends StatelessWidget {
       children: [
         cameraPreview,
         SafeArea(
-          child: Column(
-            children: [
-              _ResultTopBar(
-                flashOn: flashOn,
-                onToggleFlash: onToggleFlash,
-                onClose: onClose,
-              ),
-              const Spacer(),
-              _DetectionBox(result: result),
-              const SizedBox(height: AppSpacing.s4),
-            ],
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: _ResultTopBar(
+              flashOn: flashOn,
+              onToggleFlash: onToggleFlash,
+              onClose: onClose,
+            ),
           ),
         ),
         AppBottomSheet(
@@ -1058,105 +1054,4 @@ class _CircleAction extends StatelessWidget {
       ),
     );
   }
-}
-
-class _DetectionBox extends StatelessWidget {
-  final ScanResult result;
-
-  const _DetectionBox({required this.result});
-
-  Color get _badgeColor => switch (result.severity) {
-    ScanSeverity.healthy => AppColors.primary600,
-    ScanSeverity.mustDiscard => AppColors.danger600,
-    ScanSeverity.treatable => AppColors.warning500,
-    ScanSeverity.unknown => AppColors.textMuted,
-  };
-
-  String get _badgePrefix => switch (result.severity) {
-    ScanSeverity.healthy => 'âœ“',
-    ScanSeverity.mustDiscard => 'âš ',
-    ScanSeverity.treatable => 'âš ',
-    ScanSeverity.unknown => '?',
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final displayTitle = !result.isValidDiagnosis
-        ? 'Tidak Yakin / Perlu Cek Manual'
-        : result.scientificName.isNotEmpty
-            ? result.scientificName
-            : result.diagnosisName;
-    final badgeColor = !result.isValidDiagnosis
-        ? AppColors.warning500
-        : _badgeColor;
-    final prefix = !result.isValidDiagnosis ? '⚠' : _badgePrefix;
-
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 240,
-            height: 190,
-            child: CustomPaint(
-              size: const Size(240, 190),
-              painter: _DetectionCornerPainter(color: badgeColor),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.s2),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: badgeColor,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-            ),
-            child: Text(
-              '$prefix $displayTitle ${FormatHelper.persen(result.confidence * 100)}',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textOnPrimary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DetectionCornerPainter extends CustomPainter {
-  final Color color;
-
-  const _DetectionCornerPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const cornerLen = 34.0;
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 5
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-
-    final tl = Offset.zero;
-    final tr = Offset(size.width, 0);
-    final bl = Offset(0, size.height);
-    final br = Offset(size.width, size.height);
-
-    canvas.drawLine(tl + const Offset(0, cornerLen), tl, paint);
-    canvas.drawLine(tl, tl + Offset(cornerLen, 0), paint);
-
-    canvas.drawLine(tr + Offset(-cornerLen, 0), tr, paint);
-    canvas.drawLine(tr, tr + const Offset(0, cornerLen), paint);
-
-    canvas.drawLine(bl + const Offset(0, -cornerLen), bl, paint);
-    canvas.drawLine(bl, bl + Offset(cornerLen, 0), paint);
-
-    canvas.drawLine(br + Offset(-cornerLen, 0), br, paint);
-    canvas.drawLine(br, br + const Offset(0, -cornerLen), paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

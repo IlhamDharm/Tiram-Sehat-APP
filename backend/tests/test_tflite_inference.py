@@ -3,16 +3,21 @@ from __future__ import annotations
 
 import asyncio
 import io
+from pathlib import Path
 import unittest
 from unittest.mock import AsyncMock, patch
 
+import numpy as np
 from PIL import Image
 
+from app.core.config import settings
 from app.core.exceptions import AppException
 from app.core.tflite_model import (
     DEFAULT_LABELS,
     PredictionResult,
+    compute_micro_texture_grain,
     evaluate_dual_gate,
+    has_plausible_baglog_grain,
     is_model_loaded,
     is_plausible_baglog_color,
     load_model,
@@ -31,6 +36,7 @@ def _make_sample_jpeg(color: tuple[int, int, int] = (230, 230, 230)) -> bytes:
 class TfliteInferenceTests(unittest.TestCase):
     def test_load_model_succeeds(self) -> None:
         self.assertEqual(DEFAULT_LABELS, ("blackmold", "greenmold", "healthy"))
+        self.assertEqual(settings.ML_MODEL_VERSION, "unified-yolo-mobilenetv2-v8.8.1")
         loaded = load_model()
         self.assertTrue(loaded)
         self.assertTrue(is_model_loaded())
@@ -38,11 +44,15 @@ class TfliteInferenceTests(unittest.TestCase):
     def test_predict_image_bytes_returns_valid_probabilities(self) -> None:
         result = predict_image_bytes(_make_sample_jpeg())
         self.assertIn(result.label, (*DEFAULT_LABELS, "non_baglog"))
+        self.assertEqual(result.model_version, "unified-yolo-mobilenetv2-v8.8.1")
         self.assertGreaterEqual(result.confidence, 0.0)
         self.assertLessEqual(result.confidence, 1.0)
         self.assertEqual(set(result.probabilities.keys()), set(DEFAULT_LABELS))
         self.assertAlmostEqual(sum(result.probabilities.values()), 1.0, places=3)
         self.assertFalse(result.is_baglog)
+        self.assertFalse(result.grain_ok)
+        self.assertIsNotNone(result.grain_score)
+        self.assertLess(result.grain_score or 0.0, 2.60)
 
     def test_predict_scan_image_returns_non_baglog_payload_for_blank_image(self) -> None:
         payload = asyncio.run(
@@ -173,10 +183,28 @@ class TfliteInferenceTests(unittest.TestCase):
         self.assertLess(paths.index("/predict"), paths.index("/{scan_id}"))
 
 
-class DualGateLogicTests(unittest.TestCase):
-    def test_color_guard_rejects_ektp_blue_and_bright_red_but_keeps_baglog(self) -> None:
-        import numpy as np
+    def test_predict_real_notebook_baglog_samples_if_available(self) -> None:
+        notebook_dir = Path(__file__).resolve().parents[1] / "notebook"
+        samples = [
+            ("gm3.jpg", "greenmold"),
+            ("up-baglog.png", "greenmold"),
+            ("gm_baglog_asli.png", "greenmold"),
+        ]
+        for filename, expected_label in samples:
+            sample_path = notebook_dir / filename
+            if not sample_path.exists():
+                continue
+            with self.subTest(sample=filename):
+                result = predict_image_bytes(sample_path.read_bytes())
+                self.assertTrue(result.color_ok)
+                self.assertTrue(result.grain_ok)
+                self.assertTrue(result.is_baglog)
+                self.assertTrue(result.is_valid)
+                self.assertEqual(result.label, expected_label)
 
+
+class DualGateLogicTests(unittest.TestCase):
+    def test_color_guard_rejects_alien_and_neon_green_but_keeps_baglog(self) -> None:
         ektp_blue = np.zeros((416, 416, 3), dtype=np.uint8)
         ektp_blue[:, :] = (40, 150, 220)
         self.assertFalse(is_plausible_baglog_color(ektp_blue))
@@ -185,72 +213,115 @@ class DualGateLogicTests(unittest.TestCase):
         bright_pink[:, :] = (210, 90, 110)
         self.assertFalse(is_plausible_baglog_color(bright_pink))
 
-        rubik_yellow = np.zeros((416, 416, 3), dtype=np.uint8)
-        rubik_yellow[:, :] = (205, 195, 30)
-        self.assertFalse(is_plausible_baglog_color(rubik_yellow))
+        vivid_red_orange = np.zeros((416, 416, 3), dtype=np.uint8)
+        vivid_red_orange[:, :] = (230, 75, 45)
+        self.assertFalse(is_plausible_baglog_color(vivid_red_orange))
+
+        neon_green_bucket = np.zeros((416, 416, 3), dtype=np.uint8)
+        neon_green_bucket[:, :] = (40, 205, 55)
+        self.assertFalse(is_plausible_baglog_color(neon_green_bucket))
 
         warm_sawdust = np.zeros((416, 416, 3), dtype=np.uint8)
         warm_sawdust[:, :] = (235, 200, 145)
         self.assertTrue(is_plausible_baglog_color(warm_sawdust))
 
+        early_dark_sawdust = np.zeros((416, 416, 3), dtype=np.uint8)
+        early_dark_sawdust[:, :] = (95, 72, 52)
+        self.assertTrue(is_plausible_baglog_color(early_dark_sawdust))
+
         white_baglog = np.zeros((416, 416, 3), dtype=np.uint8)
         white_baglog[:, :] = (225, 222, 215)
         self.assertTrue(is_plausible_baglog_color(white_baglog))
 
-    def test_gate1_rejects_ektp_and_human_face_false_black_mold(self) -> None:
-        # Kasus e-KTP: baglog_conf 0.05%, Black Mold 80.25% + color_ok False
-        ektp_res = evaluate_dual_gate([0.8025, 0.10, 0.0975, 0.0005], color_ok=False)
-        self.assertFalse(ektp_res.is_baglog)
-        self.assertFalse(ektp_res.is_valid)
-        self.assertEqual(ektp_res.label, "non_baglog")
+        natural_trichoderma = np.zeros((416, 416, 3), dtype=np.uint8)
+        natural_trichoderma[:, :] = (88, 128, 102)
+        self.assertTrue(is_plausible_baglog_color(natural_trichoderma))
 
-        # Kasus wajah manusia (total_mold < 0.85): ditolak sebagai Bukan Baglog
-        face_res = evaluate_dual_gate([0.7269, 0.10, 0.1731, 0.049], color_ok=True)
-        self.assertFalse(face_res.is_baglog)
-        self.assertFalse(face_res.is_valid)
+    def test_grain_guard_rejects_smooth_surface_and_accepts_textured_surface(self) -> None:
+        smooth_panel = np.full((416, 416, 3), fill_value=180, dtype=np.uint8)
+        self.assertEqual(compute_micro_texture_grain(smooth_panel), 0.0)
+        self.assertFalse(has_plausible_baglog_grain(smooth_panel))
 
-        # Kasus borderline Black Mold close-up (3.3%, Black 73%, Green 25%) -> Perlu Cek Manual
-        borderline_res = evaluate_dual_gate([0.7297, 0.2510, 0.0193, 0.033], color_ok=True)
-        self.assertTrue(borderline_res.is_baglog)
-        self.assertFalse(borderline_res.is_valid)
-        self.assertEqual(borderline_res.status, "Tidak Yakin / Perlu Cek Manual")
+        sawdust_texture = np.full((416, 416, 3), fill_value=135, dtype=np.uint8)
+        sawdust_texture[::2, ::2] = 152
+        sawdust_texture[1::2, 1::2] = 118
+        self.assertGreaterEqual(compute_micro_texture_grain(sawdust_texture), 2.60)
+        self.assertTrue(has_plausible_baglog_grain(sawdust_texture))
 
-        # Kasus kubus Rubik (baglog_conf 2.3%, Green Mold 63.3%, margin 0.319) -> ditolak
-        rubik_color_res = evaluate_dual_gate([0.314, 0.633, 0.053, 0.023], color_ok=False)
-        self.assertFalse(rubik_color_res.is_baglog)
-        rubik_gate_res = evaluate_dual_gate([0.314, 0.633, 0.053, 0.023], color_ok=True)
-        self.assertFalse(rubik_gate_res.is_baglog)
+    def test_layer2_unified_gate_rejects_non_baglog_and_accepts_main_or_closeup(self) -> None:
+        # Layer 1 color/grain rejection selalu menghasilkan non_baglog
+        color_rej = evaluate_dual_gate([0.10, 0.80, 0.10, 0.34], color_ok=False, grain_ok=True)
+        self.assertFalse(color_rej.is_baglog)
+        self.assertFalse(color_rej.is_valid)
+        self.assertEqual(color_rej.label, "non_baglog")
 
-    def test_gate1_accepts_extreme_closeup_with_asymmetric_thresholds(self) -> None:
-        # YOLO gate >= 0.11 meloloskan Green Mold 12.1%
-        yolo_green = evaluate_dual_gate([0.2456, 0.5359, 0.2185, 0.121], color_ok=True)
-        self.assertTrue(yolo_green.is_baglog)
-        self.assertTrue(yolo_green.is_valid)
-        self.assertEqual(yolo_green.label, "greenmold")
+        grain_rej = evaluate_dual_gate(
+            [0.01, 0.02, 0.97, 0.45],
+            color_ok=True,
+            grain_ok=False,
+            grain_score=2.24,
+        )
+        self.assertFalse(grain_rej.is_baglog)
+        self.assertFalse(grain_rej.grain_ok)
+        self.assertEqual(grain_rej.label, "non_baglog")
 
-        # Green Mold close-up: baglog_conf 0.05 >= 0.02, top1 0.72 >= 0.68, margin 0.56 >= 0.38
-        green_res = evaluate_dual_gate([0.16, 0.72, 0.12, 0.05], color_ok=True)
-        self.assertTrue(green_res.is_baglog)
-        self.assertTrue(green_res.is_valid)
-        self.assertEqual(green_res.label, "greenmold")
+        # Skor baglog < 0.14 ditolak meski probabilitas kelas tinggi
+        low_conf = evaluate_dual_gate([0.92, 0.04, 0.04, 0.10], color_ok=True, grain_ok=True)
+        self.assertFalse(low_conf.is_baglog)
+        self.assertEqual(low_conf.label, "non_baglog")
 
-        # Black Mold close-up nyata (3.3%, Black 81.4%, Healthy 9.9%, Green 8.8%, margin 0.715) -> valid
-        black_res = evaluate_dual_gate([0.814, 0.088, 0.099, 0.033], color_ok=True)
-        self.assertTrue(black_res.is_baglog)
-        self.assertTrue(black_res.is_valid)
-        self.assertEqual(black_res.label, "blackmold")
+        # Skor di antara [0.14, 0.22) dengan margin rendah tidak lolos Close-Up Gate
+        weak_closeup = evaluate_dual_gate([0.25, 0.50, 0.25, 0.16], color_ok=True, grain_ok=True)
+        self.assertFalse(weak_closeup.is_baglog)
 
-    def test_gate2_returns_uncertain_when_conf_and_mold_sum_low(self) -> None:
-        res = evaluate_dual_gate([0.24, 0.30, 0.46, 0.72])
-        self.assertTrue(res.is_baglog)
-        self.assertFalse(res.is_valid)
-        self.assertEqual(res.status, "Tidak Yakin / Perlu Cek Manual")
+        # Close-Up Healthy (pola healthy-4.jpeg: bg=0.209, hl=0.999)
+        closeup_healthy = evaluate_dual_gate([0.001, 0.001, 0.998, 0.209], color_ok=True, grain_ok=True)
+        self.assertTrue(closeup_healthy.is_baglog)
+        self.assertTrue(closeup_healthy.is_valid)
+        self.assertEqual(closeup_healthy.label, "healthy")
 
-    def test_gate2_accepts_mold_when_total_mold_reaches_threshold(self) -> None:
-        res = evaluate_dual_gate([0.42, 0.25, 0.33, 0.65])
-        self.assertTrue(res.is_baglog)
-        self.assertTrue(res.is_valid)
-        self.assertEqual(res.label, "blackmold")
+        # Close-Up Mold top1 >= 0.65 & margin >= 0.35 (bg=0.16 >= 0.14)
+        closeup_mold = evaluate_dual_gate([0.08, 0.78, 0.14, 0.16], color_ok=True, grain_ok=True)
+        self.assertTrue(closeup_mold.is_baglog)
+        self.assertTrue(closeup_mold.is_valid)
+        self.assertEqual(closeup_mold.label, "greenmold")
+
+        # Main Unified Gate >= 0.22 lolos tanpa syarat close-up ketat
+        main_gate_gm = evaluate_dual_gate([0.05, 0.60, 0.35, 0.24], color_ok=True, grain_ok=True)
+        self.assertTrue(main_gate_gm.is_baglog)
+        self.assertTrue(main_gate_gm.is_valid)
+        self.assertEqual(main_gate_gm.label, "greenmold")
+
+    def test_layer3_diagnosis_gate_with_opsi_a_and_uncertain_cases(self) -> None:
+        # Rule 2 (best!=HL, top1>=0.50, total_mold>=0.60, margin>=0.14) -> pola 7.jpeg
+        res_7 = evaluate_dual_gate([0.246, 0.500, 0.254, 0.793])
+        self.assertTrue(res_7.is_baglog)
+        self.assertTrue(res_7.is_valid)
+        self.assertEqual(res_7.label, "greenmold")
+
+        # Rule 3 (best!=HL, total_mold>=0.65, margin>=0.20) dengan max_conf < 0.50 & total_mold < 0.72
+        res_rule3 = evaluate_dual_gate([0.215, 0.495, 0.290, 0.65])
+        self.assertTrue(res_rule3.is_baglog)
+        self.assertTrue(res_rule3.is_valid)
+        self.assertEqual(res_rule3.label, "greenmold")
+
+        # Opsi A (total_mold>=0.72, total_mold-HL>=0.45, margin>=0.10) -> pola blck3.jpg
+        res_opsi_a = evaluate_dual_gate([0.3214, 0.4524, 0.2262, 0.8770])
+        self.assertTrue(res_opsi_a.is_baglog)
+        self.assertTrue(res_opsi_a.is_valid)
+        self.assertEqual(res_opsi_a.label, "greenmold")
+
+        # Kasus ambigu tetap menjadi Tidak Yakin / Perlu Cek Manual (10.jpeg, 9.jpeg, & healthy ragu)
+        for ambiguous in (
+            [0.206, 0.453, 0.341, 0.876],
+            [0.066, 0.367, 0.567, 0.741],
+            [0.24, 0.30, 0.46, 0.72],
+        ):
+            with self.subTest(ambiguous=ambiguous):
+                res_unc = evaluate_dual_gate(ambiguous)
+                self.assertTrue(res_unc.is_baglog)
+                self.assertFalse(res_unc.is_valid)
+                self.assertEqual(res_unc.status, "Tidak Yakin / Perlu Cek Manual")
 
 
 if __name__ == "__main__":

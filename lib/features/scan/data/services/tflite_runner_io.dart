@@ -30,6 +30,9 @@ UnifiedModelRunResult _executeUnifiedModelInIsolate(
     return UnifiedModelRunResult(
       rawOutput: raw,
       colorOk: prepared.colorOk,
+      grainOk: prepared.grainOk,
+      grainScore: prepared.grainScore,
+      rejectionReason: prepared.rejectionReason,
     );
   } finally {
     interpreter.close();
