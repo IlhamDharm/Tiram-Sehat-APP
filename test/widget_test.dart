@@ -20,7 +20,7 @@ void main() {
     expect(find.text('TiramSehat'), findsOneWidget);
   });
 
-  testWidgets('Buku Panen menampilkan salinan §8.2 dan estimasi realtime',
+  testWidgets('Transaksi menampilkan form Catat Panen dan tab Penjualan per buyer',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -31,9 +31,11 @@ void main() {
       ),
     );
 
-    expect(find.text('Catat Hasil Panen'), findsOneWidget);
-    expect(find.text('0,0 Kg × Rp 15.000'), findsOneWidget);
-    expect(find.text('Rp 0'), findsOneWidget);
+    expect(find.text('Transaksi'), findsOneWidget);
+    expect(find.text('Catat Panen'), findsOneWidget);
+    expect(find.text('Penjualan'), findsOneWidget);
+    expect(find.text('Riwayat & Kas'), findsOneWidget);
+    expect(find.text('+ 0,0 Kg masuk ke stok panen'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const ValueKey('harvest-weight-input')),
@@ -41,11 +43,10 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('19,0 Kg × Rp 15.000'), findsOneWidget);
-    expect(find.text('Rp 285.000'), findsOneWidget);
+    expect(find.text('+ 19,0 Kg masuk ke stok panen'), findsOneWidget);
   });
 
-  testWidgets('App shell membuka tab Buku Panen dan menampilkan menu profil',
+  testWidgets('App shell membuka tab Transaksi dan menampilkan menu profil',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       const ProviderScope(
@@ -59,7 +60,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.menu_book_rounded));
     await tester.pump();
 
-    expect(find.text('Catat Hasil Panen'), findsOneWidget);
+    expect(find.text('Simpan Hasil Panen'), findsOneWidget);
 
     // Ketuk tombol profil membuka menu Ganti PIN, Kelola Akun Petani & Logout
     await tester.tap(find.byIcon(Icons.person_rounded));

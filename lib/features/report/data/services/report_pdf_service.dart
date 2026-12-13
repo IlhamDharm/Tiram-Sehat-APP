@@ -534,6 +534,14 @@ class ReportPdfService {
           final row = item.value;
           final entry = row.entry;
           final isEven = item.key % 2 == 0;
+          final noteParts = <String>[
+            if (entry.isHarvestRecord)
+              'Panen (Stok)'
+            else if (entry.buyer != null && entry.buyer!.isNotEmpty)
+              'Pembeli: ${entry.buyer}',
+            if (entry.note != null && entry.note!.trim().isNotEmpty)
+              entry.note!.trim(),
+          ];
           return pw.TableRow(
             decoration: pw.BoxDecoration(
               color: isEven ? PdfColors.white : _lightBgColor,
@@ -543,9 +551,18 @@ class ReportPdfService {
               if (showKumbungColumn) _cell(row.kumbungLabel),
               _cell(entry.date),
               _cell(FormatHelper.kg(entry.weightKg), align: pw.TextAlign.right),
-              _cell(FormatHelper.rupiah(entry.pricePerKg), align: pw.TextAlign.right),
-              _cell(FormatHelper.rupiah(entry.grossIncome), fontBold: fontBold, align: pw.TextAlign.right),
-              _cell(entry.note ?? '-'),
+              _cell(
+                entry.isHarvestRecord
+                    ? 'Stok'
+                    : FormatHelper.rupiah(entry.pricePerKg),
+                align: pw.TextAlign.right,
+              ),
+              _cell(
+                entry.isHarvestRecord ? '-' : FormatHelper.rupiah(entry.grossIncome),
+                fontBold: fontBold,
+                align: pw.TextAlign.right,
+              ),
+              _cell(noteParts.isEmpty ? '-' : noteParts.join(' • ')),
             ],
           );
         }),

@@ -10,15 +10,48 @@ async def create_harvest(conn: AsyncConnection, data: dict) -> dict | None:
     cur = await conn.execute(
         """
         INSERT INTO harvest_entries (
-            user_id, batch_id, kumbung_id, harvested_at, weight_kg, price_per_kg, gross_income, note, created_at, updated_at
+            user_id, batch_id, kumbung_id, harvested_at, transaction_type, buyer_name,
+            weight_kg, price_per_kg, gross_income, note, created_at, updated_at
         ) VALUES (
-            %(user_id)s, %(batch_id)s, %(kumbung_id)s, %(harvested_at)s, %(weight_kg)s, %(price_per_kg)s, %(gross_income)s, %(note)s, %(now)s, %(now)s
+            %(user_id)s, %(batch_id)s, %(kumbung_id)s, %(harvested_at)s, %(transaction_type)s, %(buyer_name)s,
+            %(weight_kg)s, %(price_per_kg)s, %(gross_income)s, %(note)s, %(now)s, %(now)s
         )
         RETURNING *
         """,
         {**data, "now": datetime.now(timezone.utc)},
     )
     return await cur.fetchone()
+
+
+async def get_kumbung_stock_totals(
+    conn: AsyncConnection,
+    *,
+    kumbung_id: str | None,
+    user_id: str | None,
+    exclude_id: str | None = None,
+) -> dict[str, float]:
+    """Compute harvested vs sold kg totals for validating stock limits."""
+    cur = await conn.execute(
+        """
+        SELECT
+          COALESCE(SUM(weight_kg) FILTER (WHERE transaction_type IN ('panen', 'lama')), 0)::float8 AS total_harvested_kg,
+          COALESCE(SUM(weight_kg) FILTER (WHERE transaction_type IN ('penjualan', 'lama')), 0)::float8 AS total_sold_kg
+        FROM harvest_entries
+        WHERE (
+          (%(kumbung_id)s::uuid IS NOT NULL AND kumbung_id = %(kumbung_id)s::uuid)
+          OR (%(kumbung_id)s::uuid IS NULL AND (%(user_id)s::uuid IS NULL OR user_id = %(user_id)s::uuid))
+        )
+          AND (%(exclude_id)s::uuid IS NULL OR id <> %(exclude_id)s::uuid)
+        """,
+        {"kumbung_id": kumbung_id, "user_id": user_id, "exclude_id": exclude_id},
+    )
+    row = await cur.fetchone()
+    if not row:
+        return {"total_harvested_kg": 0.0, "total_sold_kg": 0.0}
+    return {
+        "total_harvested_kg": float(row.get("total_harvested_kg") or 0.0),
+        "total_sold_kg": float(row.get("total_sold_kg") or 0.0),
+    }
 
 
 async def get_harvest_by_id(
@@ -91,7 +124,7 @@ async def update_harvest(
     sets = []
     params: dict = {"id": harvest_id, "now": datetime.now(timezone.utc)}
     for k, v in data.items():
-        if v is not None or k == "note":
+        if v is not None or k in ("note", "buyer_name"):
             sets.append(f"{k} = %({k})s")
             params[k] = v
     sets.append("updated_at = %(now)s")

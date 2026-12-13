@@ -71,14 +71,23 @@ async def get_home_summary_data(
       LIMIT 1
     ),
     today AS (
-      SELECT COALESCE(SUM(weight_kg), 0)::float8 AS today_kg,
-             COALESCE(SUM(gross_income), 0)::bigint AS today_income
+      SELECT COALESCE(
+               SUM(weight_kg) FILTER (WHERE transaction_type IN ('panen', 'lama')),
+               0
+             )::float8 AS today_kg,
+             COALESCE(
+               SUM(gross_income) FILTER (WHERE transaction_type IN ('penjualan', 'lama')),
+               0
+             )::bigint AS today_income
       FROM harvest_entries
       WHERE (%(kumbung_id)s::uuid IS NULL OR kumbung_id = %(kumbung_id)s::uuid)
         AND (harvested_at AT TIME ZONE 'Asia/Jakarta')::date = %(date)s::date
     ),
     yesterday AS (
-      SELECT COALESCE(SUM(weight_kg), 0)::float8 AS kg
+      SELECT COALESCE(
+               SUM(weight_kg) FILTER (WHERE transaction_type IN ('panen', 'lama')),
+               0
+             )::float8 AS kg
       FROM harvest_entries
       WHERE (%(kumbung_id)s::uuid IS NULL OR kumbung_id = %(kumbung_id)s::uuid)
         AND (harvested_at AT TIME ZONE 'Asia/Jakarta')::date = (%(date)s::date - 1)
@@ -122,6 +131,7 @@ async def get_home_summary_data(
              gross_income
       FROM harvest_entries
       WHERE (%(kumbung_id)s::uuid IS NULL OR kumbung_id = %(kumbung_id)s::uuid)
+        AND transaction_type IN ('penjualan', 'lama')
       ORDER BY harvested_at DESC
       LIMIT 5
     )
@@ -382,11 +392,18 @@ async def get_manager_kumbungs_income_summary(
     SELECT DISTINCT k.id::text AS kumbung_id,
            k.code AS kumbung_code,
            k.name AS kumbung_name,
-           COALESCE(SUM(he.weight_kg), 0)::float8 AS total_kg,
-           COALESCE(SUM(he.gross_income), 0)::bigint AS total_income,
+           COALESCE(
+             SUM(he.weight_kg) FILTER (WHERE he.transaction_type IN ('panen', 'lama')),
+             0
+           )::float8 AS total_kg,
+           COALESCE(
+             SUM(he.gross_income) FILTER (WHERE he.transaction_type IN ('penjualan', 'lama')),
+             0
+           )::bigint AS total_income,
            COALESCE(
              SUM(he.gross_income) FILTER (
-               WHERE (he.harvested_at AT TIME ZONE 'Asia/Jakarta')::date = %(date)s::date
+               WHERE he.transaction_type IN ('penjualan', 'lama')
+                 AND (he.harvested_at AT TIME ZONE 'Asia/Jakarta')::date = %(date)s::date
              ),
              0
            )::bigint AS today_income

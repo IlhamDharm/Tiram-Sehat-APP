@@ -44,7 +44,7 @@ class BottomNav extends StatelessWidget {
               ),
               _NavItem(
                 icon: Icons.menu_book_rounded,
-                label: 'Buku Panen',
+                label: 'Transaksi',
                 tab: BottomNavTab.harvest,
                 active: active,
                 onTap: onChange,

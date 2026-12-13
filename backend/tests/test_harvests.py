@@ -98,6 +98,12 @@ class HarvestValidationAndCrudTests(unittest.TestCase):
                 new=AsyncMock(return_value=updated_row),
             ) as mock_update,
             patch(
+                "app.modules.harvests.service.repository.get_kumbung_stock_totals",
+                new=AsyncMock(
+                    return_value={"total_harvested_kg": 0.0, "total_sold_kg": 0.0}
+                ),
+            ),
+            patch(
                 "app.modules.harvests.service.repository.delete_harvest",
                 new=AsyncMock(return_value=1),
             ) as mock_delete,
@@ -139,6 +145,116 @@ class HarvestValidationAndCrudTests(unittest.TestCase):
             )
             self.assertEqual(ok_del.status_code, 204)
             mock_delete.assert_awaited_once()
+
+    def test_create_harvest_only_and_sale_stock_limit(self) -> None:
+        app = FastAPI()
+        register_exception_handlers(app)
+        app.include_router(harvests_router, prefix="/api/v1/harvests")
+        client = TestClient(app)
+
+        token = create_access_token("a0000000-0000-0000-0000-000000000001", "officer")
+        today_iso = datetime.now(_WIB_TZ).date().isoformat() + "T09:00:00+07:00"
+
+        async def _fake_tx(fn):
+            return await fn(None)
+
+        # 1. Catat Panen (50 kg) memaksa price=0, gross_income=0, buyer_name=None
+        harvest_row = {
+            "id": "20000000-0000-0000-0000-000000000101",
+            "user_id": "a0000000-0000-0000-0000-000000000001",
+            "batch_id": "f0000000-0000-0000-0000-000000000001",
+            "kumbung_id": "a0000000-0000-0000-0000-000000000001",
+            "harvested_at": today_iso,
+            "transaction_type": "panen",
+            "buyer_name": None,
+            "weight_kg": 50.0,
+            "price_per_kg": 0,
+            "gross_income": 0,
+            "note": None,
+            "created_at": today_iso,
+            "updated_at": today_iso,
+        }
+
+        with (
+            patch(
+                "app.modules.harvests.service.repository.create_harvest",
+                new=AsyncMock(return_value=harvest_row),
+            ) as mock_create,
+            patch(
+                "app.modules.harvests.service.repository.get_kumbung_stock_totals",
+                new=AsyncMock(
+                    return_value={"total_harvested_kg": 50.0, "total_sold_kg": 30.0}
+                ),
+            ),
+            patch(
+                "app.modules.harvests.service.with_transaction",
+                new=AsyncMock(side_effect=_fake_tx),
+            ),
+        ):
+            res_harvest = client.post(
+                "/api/v1/harvests",
+                headers={"Authorization": f"Bearer {token}"},
+                json={
+                    "kumbung_id": "a0000000-0000-0000-0000-000000000001",
+                    "batch_id": "f0000000-0000-0000-0000-000000000001",
+                    "harvested_at": today_iso,
+                    "transaction_type": "panen",
+                    "weight_kg": 50.0,
+                    "price_per_kg": 15000,
+                },
+            )
+            self.assertEqual(res_harvest.status_code, 201)
+            created_data = mock_create.call_args.args[1]
+            self.assertEqual(created_data["transaction_type"], "panen")
+            self.assertEqual(created_data["price_per_kg"], 0)
+            self.assertEqual(created_data["gross_income"], 0)
+            self.assertIsNone(created_data["buyer_name"])
+
+            # 2. Penjualan 25 kg saat sisa stok 20 kg (50 - 30) harus ditolak 400
+            res_over = client.post(
+                "/api/v1/harvests",
+                headers={"Authorization": f"Bearer {token}"},
+                json={
+                    "kumbung_id": "a0000000-0000-0000-0000-000000000001",
+                    "batch_id": "f0000000-0000-0000-0000-000000000001",
+                    "harvested_at": today_iso,
+                    "transaction_type": "penjualan",
+                    "buyer_name": "Pasar",
+                    "weight_kg": 25.0,
+                    "price_per_kg": 10000,
+                },
+            )
+            self.assertEqual(res_over.status_code, 400)
+            self.assertIn("melebihi sisa stok", res_over.json()["error"]["message"])
+
+            # 3. Penjualan 20 kg ke Pasar @ Rp 10.000 berhasil (= Rp 200.000)
+            mock_create.return_value = {
+                **harvest_row,
+                "id": "20000000-0000-0000-0000-000000000102",
+                "transaction_type": "penjualan",
+                "buyer_name": "Pasar",
+                "weight_kg": 20.0,
+                "price_per_kg": 10000,
+                "gross_income": 200000,
+            }
+            res_sale = client.post(
+                "/api/v1/harvests",
+                headers={"Authorization": f"Bearer {token}"},
+                json={
+                    "kumbung_id": "a0000000-0000-0000-0000-000000000001",
+                    "batch_id": "f0000000-0000-0000-0000-000000000001",
+                    "harvested_at": today_iso,
+                    "transaction_type": "penjualan",
+                    "buyer_name": "Pasar",
+                    "weight_kg": 20.0,
+                    "price_per_kg": 10000,
+                },
+            )
+            self.assertEqual(res_sale.status_code, 201)
+            sale_payload = mock_create.call_args.args[1]
+            self.assertEqual(sale_payload["transaction_type"], "penjualan")
+            self.assertEqual(sale_payload["buyer_name"], "Pasar")
+            self.assertEqual(sale_payload["gross_income"], 200000)
 
 
 if __name__ == "__main__":

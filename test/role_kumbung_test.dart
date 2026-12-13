@@ -39,7 +39,7 @@ void main() {
     );
 
     expect(find.text('Beranda'), findsOneWidget);
-    expect(find.text('Buku Panen'), findsOneWidget);
+    expect(find.text('Transaksi'), findsOneWidget);
     expect(find.text('Scan'), findsOneWidget);
     expect(find.text('Laporan'), findsOneWidget);
     expect(find.text('Riwayat'), findsOneWidget);
@@ -63,8 +63,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Riwayat Panen & Kas'), findsOneWidget);
-    expect(find.text('Simpan Data Panen'), findsNothing);
+    expect(find.text('Riwayat Transaksi & Kas'), findsOneWidget);
+    expect(find.text('Simpan Hasil Panen'), findsNothing);
     expect(
       find.textContaining('Anda masuk sebagai Petani (Mode Lihat Saja)'),
       findsOneWidget,
