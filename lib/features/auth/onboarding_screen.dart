@@ -26,87 +26,15 @@ class OnboardingScreen extends StatefulWidget {
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen>
-    with SingleTickerProviderStateMixin {
+class _OnboardingScreenState extends State<OnboardingScreen> {
   final PageController _pageController = PageController();
-
-  late final AnimationController _intro;
-  late final Animation<double> _headerFade;
-  late final Animation<Offset> _headerSlide;
-  late final Animation<double> _cardFade;
-  late final Animation<double> _cardScale;
-  late final Animation<double> _stepsFade;
-  late final Animation<Offset> _stepsSlide;
-  late final Animation<double> _footerFade;
-  late final Animation<Offset> _footerSlide;
 
   int _index = 0;
 
   int get _lastIndex => OnboardingContent.steps.length - 1;
 
   @override
-  void initState() {
-    super.initState();
-
-    // Animasi masuk bertahap (staggered) agar tiap elemen tampil berurutan.
-    _intro = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1100),
-    );
-
-    _headerFade = CurvedAnimation(
-      parent: _intro,
-      curve: const Interval(0.0, 0.35, curve: Curves.easeOut),
-    );
-    _headerSlide =
-        Tween<Offset>(begin: const Offset(0, -0.4), end: Offset.zero).animate(
-          CurvedAnimation(
-            parent: _intro,
-            curve: const Interval(0.0, 0.45, curve: Curves.easeOutCubic),
-          ),
-        );
-
-    _cardFade = CurvedAnimation(
-      parent: _intro,
-      curve: const Interval(0.10, 0.55, curve: Curves.easeOut),
-    );
-    _cardScale = Tween<double>(begin: 0.92, end: 1).animate(
-      CurvedAnimation(
-        parent: _intro,
-        curve: const Interval(0.10, 0.60, curve: Curves.easeOutBack),
-      ),
-    );
-
-    _stepsFade = CurvedAnimation(
-      parent: _intro,
-      curve: const Interval(0.36, 0.72, curve: Curves.easeOut),
-    );
-    _stepsSlide = Tween<Offset>(begin: const Offset(0, 0.5), end: Offset.zero)
-        .animate(
-          CurvedAnimation(
-            parent: _intro,
-            curve: const Interval(0.36, 0.78, curve: Curves.easeOutCubic),
-          ),
-        );
-
-    _footerFade = CurvedAnimation(
-      parent: _intro,
-      curve: const Interval(0.52, 1.0, curve: Curves.easeOut),
-    );
-    _footerSlide =
-        Tween<Offset>(begin: const Offset(0, 0.35), end: Offset.zero).animate(
-          CurvedAnimation(
-            parent: _intro,
-            curve: const Interval(0.52, 0.95, curve: Curves.easeOutCubic),
-          ),
-        );
-
-    _intro.forward();
-  }
-
-  @override
   void dispose() {
-    _intro.dispose();
     _pageController.dispose();
     super.dispose();
   }
@@ -163,18 +91,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   _buildHeader(),
                   const SizedBox(height: AppSpacing.s4),
                   Expanded(
-                    child: ScaleTransition(
-                      scale: _cardScale,
-                      child: FadeTransition(
-                        opacity: _cardFade,
-                        child: PageView(
-                          controller: _pageController,
-                          onPageChanged: (i) => setState(() => _index = i),
-                          children: List.generate(
-                            OnboardingContent.steps.length,
-                            (i) => _buildAnimatedPage(i),
-                          ),
-                        ),
+                    child: PageView(
+                      controller: _pageController,
+                      onPageChanged: (i) => setState(() => _index = i),
+                      children: List.generate(
+                        OnboardingContent.steps.length,
+                        (i) => _buildAnimatedPage(i),
                       ),
                     ),
                   ),
@@ -198,12 +120,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   // -------------------------------------------------------------- Header
 
   Widget _buildHeader() {
-    return SlideTransition(
-      position: _headerSlide,
-      child: FadeTransition(
-        opacity: _headerFade,
-        child: Row(
-          children: [
+    return Row(
+      children: [
             Container(
               width: 46,
               height: 46,
@@ -266,9 +184,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               ),
             ),
           ],
-        ),
-      ),
-    );
+        );
   }
 
   // ---------------------------------------------------------------- Halaman
@@ -371,69 +287,53 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   // ------------------------------------------------------------- Navigasi
 
   Widget _buildStepPills() {
-    return SlideTransition(
-      position: _stepsSlide,
-      child: FadeTransition(
-        opacity: _stepsFade,
-        child: Row(
-          children: List.generate(OnboardingContent.steps.length, (i) {
-            return Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(
-                  right: i == _lastIndex ? 0 : AppSpacing.s2,
-                ),
-                child: _StepPill(
-                  label: OnboardingContent.steps[i].pillLabel,
-                  selected: i == _index,
-                  onTap: () => _goTo(i),
-                ),
-              ),
-            );
-          }),
-        ),
-      ),
+    return Row(
+      children: List.generate(OnboardingContent.steps.length, (i) {
+        return Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(
+              right: i == _lastIndex ? 0 : AppSpacing.s2,
+            ),
+            child: _StepPill(
+              label: OnboardingContent.steps[i].pillLabel,
+              selected: i == _index,
+              onTap: () => _goTo(i),
+            ),
+          ),
+        );
+      }),
     );
   }
 
   Widget _buildPageDots() {
-    return FadeTransition(
-      opacity: _stepsFade,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: List.generate(OnboardingContent.steps.length, (i) {
-          final bool selected = i == _index;
-          return AnimatedContainer(
-            duration: const Duration(milliseconds: 280),
-            curve: Curves.easeOutCubic,
-            margin: const EdgeInsets.symmetric(horizontal: AppSpacing.s1),
-            width: selected ? 30 : 10,
-            height: 10,
-            decoration: BoxDecoration(
-              color: selected ? AppColors.primary600 : AppColors.surfaceInset,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-            ),
-          );
-        }),
-      ),
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: List.generate(OnboardingContent.steps.length, (i) {
+        final bool selected = i == _index;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          margin: const EdgeInsets.symmetric(horizontal: AppSpacing.s1),
+          width: selected ? 30 : 10,
+          height: 10,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary600 : AppColors.surfaceInset,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+          ),
+        );
+      }),
     );
   }
 
   Widget _buildCta() {
     final bool isLast = _index == _lastIndex;
 
-    return SlideTransition(
-      position: _footerSlide,
-      child: FadeTransition(
-        opacity: _footerFade,
-        child: ActionButton(
-          label:
-              isLast ? OnboardingContent.startLabel : OnboardingContent.nextLabel,
-          icon: isLast ? Icons.check_circle_rounded : Icons.arrow_forward_rounded,
-          variant: ActionVariant.primary,
-          fullWidth: true,
-          onPress: _next,
-        ),
-      ),
+    return ActionButton(
+      label: isLast ? OnboardingContent.startLabel : OnboardingContent.nextLabel,
+      icon: isLast ? Icons.check_circle_rounded : Icons.arrow_forward_rounded,
+      variant: ActionVariant.primary,
+      fullWidth: true,
+      onPress: _next,
     );
   }
 }

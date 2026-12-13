@@ -7,6 +7,7 @@ import 'core/theme/app_theme.dart';
 import 'core/tour/tour_controller.dart';
 import 'core/tour/tour_storage.dart';
 import 'features/auth/onboarding_screen.dart';
+import 'features/auth/startup_splash_overlay.dart';
 
 SemanticsHandle? _appSemanticsHandle;
 
@@ -42,7 +43,9 @@ class TiramSehatApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       // Onboarding tampil sebelum login (lihat docs/CHANGE_REQUESTS.md CR-001).
-      home: const OnboardingScreen(),
+      home: const StartupSplashOverlay(
+        child: OnboardingScreen(),
+      ),
     );
   }
 }
