@@ -137,4 +137,63 @@ void main() {
     expect(yearly.deltaPct, closeTo(50.0, 0.01));
     expect(yearly.deltaPctText, '50.0%');
   });
+
+  test('Report menghitung rasio penjualan & siklus naik/turun per pembeli', () {
+    final anchor = DateTime(2026, 12, 9); // Minggu 6 Des - Sab 12 Des 2026
+    final entries = [
+      // Minggu ini: Tengkulak Margo 30 Kg (naik dari 20 Kg = +50%), SPPG 10 Kg (turun dari 20 Kg = -50%)
+      HarvestEntry(
+        dateTime: DateTime(2026, 12, 8),
+        transactionType: HarvestTransactionType.sale,
+        buyer: 'Tengkulak Margo',
+        weightKg: 30,
+        pricePerKg: 15000,
+      ),
+      HarvestEntry(
+        dateTime: DateTime(2026, 12, 8),
+        transactionType: HarvestTransactionType.sale,
+        buyer: 'SPPG',
+        weightKg: 10,
+        pricePerKg: 12000,
+      ),
+      // Minggu lalu (29 Nov - 5 Des 2026): masing-masing 20 Kg
+      HarvestEntry(
+        dateTime: DateTime(2026, 12, 2),
+        transactionType: HarvestTransactionType.sale,
+        buyer: 'Tengkulak Margo',
+        weightKg: 20,
+        pricePerKg: 15000,
+      ),
+      HarvestEntry(
+        dateTime: DateTime(2026, 12, 2),
+        transactionType: HarvestTransactionType.sale,
+        buyer: 'SPPG',
+        weightKg: 20,
+        pricePerKg: 12000,
+      ),
+    ];
+
+    final container = ProviderContainer(
+      overrides: [
+        harvestRepositoryProvider.overrideWithValue(_MemoryHarvestRepo(entries)),
+        selectedReportDateProvider.overrideWith((ref) => anchor),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final weekly = container.read(weeklyHarvestReportProvider);
+    expect(weekly.buyerStats.length, 2);
+
+    final margo = weekly.buyerStats[0];
+    expect(margo.buyerName, 'Tengkulak Margo');
+    expect(margo.shareRatio, closeTo(0.75, 0.001));
+    expect(margo.trendDirection, BuyerTrendDirection.up);
+    expect(margo.trendLabel, 'Naik +50,0%');
+
+    final sppg = weekly.buyerStats[1];
+    expect(sppg.buyerName, 'SPPG');
+    expect(sppg.shareRatio, closeTo(0.25, 0.001));
+    expect(sppg.trendDirection, BuyerTrendDirection.down);
+    expect(sppg.trendLabel, 'Turun -50,0%');
+  });
 }

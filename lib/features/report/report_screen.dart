@@ -16,6 +16,7 @@ import '../../core/network/api_providers.dart';
 import '../harvest/data/datasources/harvest_remote_datasource.dart';
 import '../harvest/domain/models/harvest_entry.dart';
 import '../harvest/presentation/providers/harvest_provider.dart';
+import '../harvest/widgets/buyer_breakdown_card.dart';
 import 'data/services/report_pdf_service.dart';
 import 'domain/models/report_data.dart';
 import 'presentation/providers/report_provider.dart';
@@ -571,6 +572,8 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
           ),
           const SizedBox(height: AppSpacing.sectionGap),
           _buildAccumulationSection(weekly, monthly, yearly, homeSummary),
+          const SizedBox(height: AppSpacing.sectionGap),
+          _buildBuyerSalesSection(weekly, monthly, yearly),
           const SizedBox(height: AppSpacing.sectionGap),
           if (role.isPengelola)
             KeyedSubtree(
@@ -1576,6 +1579,33 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
           ),
         ],
       ),
+    );
+  }
+  Widget _buildBuyerSalesSection(
+    WeeklyReportSummary weekly,
+    MonthlyReportSummary monthly,
+    YearlyReportSummary yearly,
+  ) {
+    final String periodLabel;
+    final List<BuyerSalesStat> stats;
+
+    if (_selectedTabIndex == 0) {
+      periodLabel = weekly.periodLabel;
+      stats = weekly.buyerStats;
+    } else if (_selectedTabIndex == 1) {
+      periodLabel = monthly.monthName;
+      stats = monthly.buyerStats;
+    } else {
+      periodLabel = 'Tahun ${yearly.year}';
+      stats = yearly.buyerStats;
+    }
+
+    return BuyerBreakdownCard(
+      title: 'Rasio Penjualan Buyer',
+      trailingText: periodLabel,
+      stats: stats,
+      emptyMessage:
+          'Belum ada penjualan pada periode ini. Catat penjualan di menu Transaksi.',
     );
   }
 }

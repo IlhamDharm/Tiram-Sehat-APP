@@ -50,6 +50,8 @@ class WeeklyReportSummary {
   final DateTime startDate;
   final DateTime endDate;
   final double totalKg;
+  final double totalSoldKg;
+  final double prevWeekSoldKg;
   final int totalIncome;
   final double avgPrice;
   final double prevWeekKg;
@@ -61,11 +63,14 @@ class WeeklyReportSummary {
   final List<String> dayLabels;
   final List<DateTime> dayDates;
   final List<HarvestEntry> entries;
+  final List<BuyerSalesStat> buyerStats;
 
   const WeeklyReportSummary({
     required this.startDate,
     required this.endDate,
     required this.totalKg,
+    this.totalSoldKg = 0.0,
+    this.prevWeekSoldKg = 0.0,
     required this.totalIncome,
     required this.avgPrice,
     required this.prevWeekKg,
@@ -77,6 +82,7 @@ class WeeklyReportSummary {
     required this.dayLabels,
     required this.dayDates,
     required this.entries,
+    this.buyerStats = const [],
   });
 
   String get periodLabel => FormatHelper.dateRange(startDate, endDate);
@@ -99,6 +105,8 @@ class MonthlyReportSummary {
   final int month;
   final String monthName;
   final double totalKg;
+  final double totalSoldKg;
+  final double prevMonthSoldKg;
   final int totalIncome;
   final double avgPrice;
   final double prevMonthKg;
@@ -108,12 +116,15 @@ class MonthlyReportSummary {
   final List<double> weeklyKg;
   final List<int> weeklyIncome;
   final List<String> weekLabels;
+  final List<BuyerSalesStat> buyerStats;
 
   const MonthlyReportSummary({
     required this.year,
     required this.month,
     required this.monthName,
     required this.totalKg,
+    this.totalSoldKg = 0.0,
+    this.prevMonthSoldKg = 0.0,
     required this.totalIncome,
     required this.avgPrice,
     required this.prevMonthKg,
@@ -123,6 +134,7 @@ class MonthlyReportSummary {
     required this.weeklyKg,
     required this.weeklyIncome,
     required this.weekLabels,
+    this.buyerStats = const [],
   });
 
   String get deltaKgText {
@@ -136,6 +148,8 @@ class MonthlyReportSummary {
 class YearlyReportSummary {
   final int year;
   final double totalKg;
+  final double totalSoldKg;
+  final double prevYearSoldKg;
   final int totalIncome;
   final double avgPrice;
   final double prevYearKg;
@@ -144,10 +158,13 @@ class YearlyReportSummary {
   final double deltaPct;
   final List<double> quarterlyKg;
   final List<String> quarterLabels;
+  final List<BuyerSalesStat> buyerStats;
 
   const YearlyReportSummary({
     required this.year,
     required this.totalKg,
+    this.totalSoldKg = 0.0,
+    this.prevYearSoldKg = 0.0,
     required this.totalIncome,
     required this.avgPrice,
     this.prevYearKg = 0.0,
@@ -156,6 +173,7 @@ class YearlyReportSummary {
     this.deltaPct = 0.0,
     required this.quarterlyKg,
     required this.quarterLabels,
+    this.buyerStats = const [],
   });
 
   String get deltaKgText {
@@ -194,14 +212,17 @@ final weeklyHarvestReportProvider = Provider<WeeklyReportSummary>((ref) {
     );
 
     for (final e in dayEntries) {
-      dailyKg[i] += e.weightKg;
-      dailyIncome[i] += e.grossIncome;
+      if (e.countsTowardHarvestStock) dailyKg[i] += e.weightKg;
+      if (e.countsTowardSoldStock) dailyIncome[i] += e.grossIncome;
     }
   }
 
   final totalKg = dailyKg.reduce((a, b) => a + b);
   final totalIncome = dailyIncome.reduce((a, b) => a + b);
-  final avgPrice = totalKg > 0 ? (totalIncome / totalKg) : 0.0;
+  final soldKg = thisWeekEntries
+      .where((e) => e.countsTowardSoldStock)
+      .fold<double>(0.0, (sum, e) => sum + e.weightKg);
+  final avgPrice = soldKg > 0 ? (totalIncome / soldKg) : 0.0;
 
   // Pekan sebelumnya untuk kalkulasi rasio panen (minggu ini / minggu lalu * 100%)
   final prevSunday = sunday.subtract(const Duration(days: 7));
@@ -211,16 +232,29 @@ final weeklyHarvestReportProvider = Provider<WeeklyReportSummary>((ref) {
     return !h.dateTime.isBefore(prevSunday) && !h.dateTime.isAfter(prevSaturday);
   }).toList();
 
-  final prevWeekKg = prevWeekEntries.fold<double>(0.0, (sum, e) => sum + e.weightKg);
-  final prevWeekIncome = prevWeekEntries.fold<int>(0, (sum, e) => sum + e.grossIncome);
+  final prevWeekKg = prevWeekEntries
+      .where((e) => e.countsTowardHarvestStock)
+      .fold<double>(0.0, (sum, e) => sum + e.weightKg);
+  final prevWeekSoldKg = prevWeekEntries
+      .where((e) => e.countsTowardSoldStock)
+      .fold<double>(0.0, (sum, e) => sum + e.weightKg);
+  final prevWeekIncome = prevWeekEntries
+      .where((e) => e.countsTowardSoldStock)
+      .fold<int>(0, (sum, e) => sum + e.grossIncome);
 
   final deltaKg = totalKg - prevWeekKg;
   final deltaPct = prevWeekKg > 0 ? (totalKg / prevWeekKg) * 100 : 0.0;
+  final buyerStats = computeBuyerSalesStats(
+    thisWeekEntries,
+    previousEntries: prevWeekEntries,
+  );
 
   return WeeklyReportSummary(
     startDate: sunday,
     endDate: saturday,
     totalKg: totalKg,
+    totalSoldKg: soldKg,
+    prevWeekSoldKg: prevWeekSoldKg,
     totalIncome: totalIncome,
     avgPrice: avgPrice,
     prevWeekKg: prevWeekKg,
@@ -232,6 +266,7 @@ final weeklyHarvestReportProvider = Provider<WeeklyReportSummary>((ref) {
     dayLabels: dayNames,
     dayDates: dayDates,
     entries: thisWeekEntries,
+    buyerStats: buyerStats,
   );
 });
 
@@ -246,17 +281,24 @@ final monthlyHarvestReportProvider = Provider<MonthlyReportSummary>((ref) {
     return h.dateTime.year == year && h.dateTime.month == month;
   }).toList();
 
-  final totalKg = thisMonthEntries.fold<double>(0.0, (sum, e) => sum + e.weightKg);
-  final totalIncome = thisMonthEntries.fold<int>(0, (sum, e) => sum + e.grossIncome);
-  final avgPrice = totalKg > 0 ? (totalIncome / totalKg) : 0.0;
+  final totalKg = thisMonthEntries
+      .where((e) => e.countsTowardHarvestStock)
+      .fold<double>(0.0, (sum, e) => sum + e.weightKg);
+  final totalIncome = thisMonthEntries
+      .where((e) => e.countsTowardSoldStock)
+      .fold<int>(0, (sum, e) => sum + e.grossIncome);
+  final soldKg = thisMonthEntries
+      .where((e) => e.countsTowardSoldStock)
+      .fold<double>(0.0, (sum, e) => sum + e.weightKg);
+  final avgPrice = soldKg > 0 ? (totalIncome / soldKg) : 0.0;
 
   // Akumulasi 4 pekan dalam sebulan
   final weeklyKg = <double>[0.0, 0.0, 0.0, 0.0];
   final weeklyIncome = <int>[0, 0, 0, 0];
   for (final e in thisMonthEntries) {
     int weekIndex = ((e.dateTime.day - 1) ~/ 7).clamp(0, 3);
-    weeklyKg[weekIndex] += e.weightKg;
-    weeklyIncome[weekIndex] += e.grossIncome;
+    if (e.countsTowardHarvestStock) weeklyKg[weekIndex] += e.weightKg;
+    if (e.countsTowardSoldStock) weeklyIncome[weekIndex] += e.grossIncome;
   }
 
   // Bulan sebelumnya
@@ -265,16 +307,29 @@ final monthlyHarvestReportProvider = Provider<MonthlyReportSummary>((ref) {
     return h.dateTime.year == prevMonthDate.year && h.dateTime.month == prevMonthDate.month;
   }).toList();
 
-  final prevMonthKg = prevMonthEntries.fold<double>(0.0, (sum, e) => sum + e.weightKg);
-  final prevMonthIncome = prevMonthEntries.fold<int>(0, (sum, e) => sum + e.grossIncome);
+  final prevMonthKg = prevMonthEntries
+      .where((e) => e.countsTowardHarvestStock)
+      .fold<double>(0.0, (sum, e) => sum + e.weightKg);
+  final prevMonthSoldKg = prevMonthEntries
+      .where((e) => e.countsTowardSoldStock)
+      .fold<double>(0.0, (sum, e) => sum + e.weightKg);
+  final prevMonthIncome = prevMonthEntries
+      .where((e) => e.countsTowardSoldStock)
+      .fold<int>(0, (sum, e) => sum + e.grossIncome);
   final deltaKg = totalKg - prevMonthKg;
   final deltaPct = prevMonthKg > 0 ? (totalKg / prevMonthKg) * 100 : 0.0;
+  final buyerStats = computeBuyerSalesStats(
+    thisMonthEntries,
+    previousEntries: prevMonthEntries,
+  );
 
   return MonthlyReportSummary(
     year: year,
     month: month,
     monthName: '${FormatHelper.namaBulan[month - 1]} $year',
     totalKg: totalKg,
+    totalSoldKg: soldKg,
+    prevMonthSoldKg: prevMonthSoldKg,
     totalIncome: totalIncome,
     avgPrice: avgPrice,
     prevMonthKg: prevMonthKg,
@@ -289,6 +344,7 @@ final monthlyHarvestReportProvider = Provider<MonthlyReportSummary>((ref) {
       'M3: ${FormatHelper.kg(weeklyKg[2])}',
       FormatHelper.kg(weeklyKg[3]),
     ],
+    buyerStats: buyerStats,
   );
 });
 
@@ -298,19 +354,38 @@ final yearlyHarvestReportProvider = Provider<YearlyReportSummary>((ref) {
   final year = anchorDate.year;
 
   final thisYearEntries = harvests.where((h) => h.dateTime.year == year).toList();
-  final totalKg = thisYearEntries.fold<double>(0.0, (sum, e) => sum + e.weightKg);
-  final totalIncome = thisYearEntries.fold<int>(0, (sum, e) => sum + e.grossIncome);
-  final avgPrice = totalKg > 0 ? (totalIncome / totalKg) : 0.0;
+  final totalKg = thisYearEntries
+      .where((e) => e.countsTowardHarvestStock)
+      .fold<double>(0.0, (sum, e) => sum + e.weightKg);
+  final totalIncome = thisYearEntries
+      .where((e) => e.countsTowardSoldStock)
+      .fold<int>(0, (sum, e) => sum + e.grossIncome);
+  final soldKg = thisYearEntries
+      .where((e) => e.countsTowardSoldStock)
+      .fold<double>(0.0, (sum, e) => sum + e.weightKg);
+  final avgPrice = soldKg > 0 ? (totalIncome / soldKg) : 0.0;
 
   final prevYearEntries = harvests.where((h) => h.dateTime.year == year - 1).toList();
-  final prevYearKg = prevYearEntries.fold<double>(0.0, (sum, e) => sum + e.weightKg);
-  final prevYearIncome = prevYearEntries.fold<int>(0, (sum, e) => sum + e.grossIncome);
+  final prevYearKg = prevYearEntries
+      .where((e) => e.countsTowardHarvestStock)
+      .fold<double>(0.0, (sum, e) => sum + e.weightKg);
+  final prevYearSoldKg = prevYearEntries
+      .where((e) => e.countsTowardSoldStock)
+      .fold<double>(0.0, (sum, e) => sum + e.weightKg);
+  final prevYearIncome = prevYearEntries
+      .where((e) => e.countsTowardSoldStock)
+      .fold<int>(0, (sum, e) => sum + e.grossIncome);
   final deltaKg = totalKg - prevYearKg;
   final deltaPct = prevYearKg > 0 ? (totalKg / prevYearKg) * 100 : 0.0;
+  final buyerStats = computeBuyerSalesStats(
+    thisYearEntries,
+    previousEntries: prevYearEntries,
+  );
 
   // Kuartal (Q1 - Q4)
   final quarterlyKg = <double>[0.0, 0.0, 0.0, 0.0];
   for (final e in thisYearEntries) {
+    if (!e.countsTowardHarvestStock) continue;
     final q = ((e.dateTime.month - 1) ~/ 3).clamp(0, 3);
     quarterlyKg[q] += e.weightKg;
   }
@@ -318,6 +393,8 @@ final yearlyHarvestReportProvider = Provider<YearlyReportSummary>((ref) {
   return YearlyReportSummary(
     year: year,
     totalKg: totalKg,
+    totalSoldKg: soldKg,
+    prevYearSoldKg: prevYearSoldKg,
     totalIncome: totalIncome,
     avgPrice: avgPrice,
     prevYearKg: prevYearKg,
@@ -326,6 +403,7 @@ final yearlyHarvestReportProvider = Provider<YearlyReportSummary>((ref) {
     deltaPct: deltaPct,
     quarterlyKg: quarterlyKg,
     quarterLabels: ['Q1', 'Q2', 'Q3', 'Q4'],
+    buyerStats: buyerStats,
   );
 });
 

@@ -261,10 +261,10 @@ void main() {
       await _pumpPastTourDelay(tester);
       expect(find.text('Panduan Pengelola'), findsNothing);
 
-      // 1. Buka Tab Buku Panen -> Form Catat Panen tour
-      await tester.tap(find.text('Buku Panen'));
+      // 1. Buka Tab Transaksi -> Form Catat Panen, Penjualan & Riwayat Kas tour
+      await tester.tap(find.text('Transaksi'));
       await _pumpPastTourDelay(tester);
-      expect(find.text('Catat Panen & Riwayat Kas'), findsOneWidget);
+      expect(find.text('Catat Panen, Penjualan & Riwayat Kas'), findsOneWidget);
       expect(find.text('Langkah 1 dari 4'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('tour_skip_button')));
       await tester.pumpAndSettle();
@@ -353,7 +353,7 @@ void main() {
       await tester.pumpWidget(_buildShellApp(user: _petaniUser, storage: storage));
       await _pumpPastTourDelay(tester);
 
-      await tester.tap(find.text('Buku Panen'));
+      await tester.tap(find.text('Transaksi'));
       await _pumpPastTourDelay(tester);
       expect(find.text('Mode Lihat Saja (Petani)'), findsOneWidget);
       expect(find.text('Langkah 1 dari 3'), findsOneWidget);

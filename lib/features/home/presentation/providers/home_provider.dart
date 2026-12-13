@@ -174,10 +174,18 @@ final homeSummaryProvider =
       selfCheck: updatedSelfCheck,
     );
   } catch (_) {
-    // Fallback offline: gunakan data panen lokal jika ada, atau 0 jika belum ada transaksi
+    // Fallback offline: gunakan data transaksi lokal jika ada, atau 0 bila kosong
+    final now = DateTime.now();
+    bool isSameDay(DateTime dt) =>
+        dt.year == now.year && dt.month == now.month && dt.day == now.day;
+
     final latest = harvests.isNotEmpty ? harvests.first : null;
-    final todayKg = latest?.weightKg ?? 0.0;
-    final todayIncome = latest?.grossIncome ?? 0;
+    final todayKg = harvests
+        .where((h) => h.countsTowardHarvestStock && isSameDay(h.dateTime))
+        .fold<double>(0.0, (sum, h) => sum + h.weightKg);
+    final todayIncome = harvests
+        .where((h) => h.countsTowardSoldStock && isSameDay(h.dateTime))
+        .fold<int>(0, (sum, h) => sum + h.grossIncome);
     final counts = computeHistoryCycleCounts(historyItems);
     final totalKumbung = localTotal ?? 0;
     final todayChecks = countTodayHistoryChecks(historyItems);
@@ -198,6 +206,7 @@ final homeSummaryProvider =
         target: effectiveTarget,
       ),
       recentHarvests: harvests
+          .where((h) => h.countsTowardSoldStock)
           .map((h) => RecentHarvest(
                 id: h.id,
                 harvestedAt: h.dateTime,
