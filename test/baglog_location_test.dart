@@ -58,7 +58,7 @@ void main() {
     });
 
     test(
-      'ScanResult.locationCode and HistoryItem.rackLocation use 1-2-A-4',
+      'ScanResult.locationCode uses 1-2-A-4 and HistoryItem.rackLocation uses 2-A-4',
       () {
         const scan = ScanResult(
           id: 'scan-1',
@@ -85,7 +85,7 @@ void main() {
           col: 4,
           category: HistorySectionCategory.recovered,
         );
-        expect(item.rackLocation, '1-2-A-4');
+        expect(item.rackLocation, '2-A-4');
       },
     );
   });

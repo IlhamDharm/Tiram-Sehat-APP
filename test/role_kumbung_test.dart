@@ -315,4 +315,93 @@ void main() {
 
     expect(find.text('Kumbung Utama'), findsAtLeastNWidgets(1));
   });
+
+  testWidgets('Sheet kumbung tidak overflow dengan 4 kumbung',
+      (WidgetTester tester) async {
+    const pengelolaUser = AuthUser(
+      id: 'm1',
+      name: 'Pengelola Utama',
+      role: UserRole.pengelola,
+      kumbungs: [
+        KumbungInfo(id: 'k1', code: 'A', name: 'Kumbung Blok A'),
+        KumbungInfo(id: 'k2', code: 'B', name: 'Kumbung Blok B'),
+        KumbungInfo(id: 'k3', code: 'U1577', name: 'Kumbung Uji U1577'),
+        KumbungInfo(id: 'k4', code: 'U2242', name: 'Kumbung Uji U2242'),
+      ],
+      activeKumbungId: 'k1',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          currentUserProvider.overrideWith((ref) => pengelolaUser),
+        ],
+        child: const MaterialApp(home: AppShell()),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byIcon(Icons.home_work_rounded));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Kelola dan Pilih Kumbung'), findsOneWidget);
+    expect(find.text('Tambah Kumbung Baru'), findsOneWidget);
+    expect(find.text('Kumbung Blok A'), findsAtLeastNWidgets(1));
+    expect(find.text('Kumbung Uji U2242'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Sheet kumbung bisa di-scroll jika lebih dari 4 kumbung tanpa overflow',
+      (WidgetTester tester) async {
+    final manyKumbungs = List.generate(
+      7,
+      (i) => KumbungInfo(
+        id: 'k${i + 1}',
+        code: 'K${i + 1}',
+        name: 'Kumbung Blok ${String.fromCharCode(65 + i)}',
+      ),
+    );
+
+    final pengelolaUser = AuthUser(
+      id: 'm1',
+      name: 'Pengelola Utama',
+      role: UserRole.pengelola,
+      kumbungs: manyKumbungs,
+      activeKumbungId: 'k1',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          currentUserProvider.overrideWith((ref) => pengelolaUser),
+        ],
+        child: const MaterialApp(home: AppShell()),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byIcon(Icons.home_work_rounded));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Kelola dan Pilih Kumbung'), findsOneWidget);
+    expect(find.text('Tambah Kumbung Baru'), findsOneWidget);
+    expect(find.byType(ListView), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Kumbung Blok G'),
+      120,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kumbung Blok G'), findsOneWidget);
+    // Header and bottom action remain pinned outside the scrolling list.
+    expect(find.text('Kelola dan Pilih Kumbung'), findsOneWidget);
+    expect(find.text('Tambah Kumbung Baru'), findsOneWidget);
+  });
 }

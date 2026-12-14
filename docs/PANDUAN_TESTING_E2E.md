@@ -87,24 +87,37 @@ Jika berhasil, output akan menampilkan `All tests passed!`.
    $env:ANDROID_DEVICE_ID='<DEVICE_ID>'
    python -m pytest tests_appium/test_tiramsehat_e2e.py -v --junitxml=tests_appium/appium_results.xml
    ```
-   Untuk menjalankan **satu skenario tertentu saja** (misalnya hanya `test_tc01_onboarding` atau `test_tc04_buku_panen`), gunakan flag `-k`:
+   Untuk menjalankan **satu skenario tertentu saja** (misalnya hanya `test_tc01_onboarding` atau `test_tc04_transaksi`), gunakan flag `-k`:
    ```powershell
    python -m pytest tests_appium/test_tiramsehat_e2e.py -v -k "test_tc01_onboarding"
    ```
 
 ---
 
-## 5. Export Laporan ke Excel
+## 5. Runner Otomatis & Generator Laporan (Excel + HTML)
 
-Generator laporan tersedia di `tests_appium/generate_e2e_excel.py` dan menghasilkan `docs/HASIL_TESTING_E2E.xlsx` (3 sheet: `Ringkasan`, `Hasil Test Case`, `Log Bug`):
+Tersedia skrip terpadu `tests_appium/run_qa_report.py` yang menjalankan suite pengujian yang dipilih, membaca hasil XML/JSON secara otomatis, mengisi kolom `Actual Result`, `Status`, `Tgl Eksekusi`, `Severity`, dan `ID Defect` ke `docs/TEST_SCENARIO_TEST_CASE_TIRAMSEHAT.xlsx`, memperbarui `docs/HASIL_TESTING_E2E.xlsx`, serta menghasilkan laporan HTML `docs/Laporan_QA_TiramSehat.html`.
+
+Contoh menjalankan semua test (dengan perangkat Android `<DEVICE_ID>` dan Appium server aktif):
+```powershell
+python tests_appium/run_qa_report.py --all --device <DEVICE_ID>
+```
+Atau jalankan parsial sesuai kebutuhan (hasil sebelumnya di `build/qa_reports/` otomatis digabung):
+```powershell
+python tests_appium/run_qa_report.py --backend --unit
+python tests_appium/run_qa_report.py --espresso --integration --appium --device <DEVICE_ID>
+python tests_appium/run_qa_report.py --from-existing
+```
+
+Generator manual laporan E2E dari JSON juga tetap tersedia di `tests_appium/generate_e2e_excel.py` dan menghasilkan `docs/HASIL_TESTING_E2E.xlsx` (3 sheet: `Ringkasan`, `Hasil Test Case`, `Log Bug`):
 ```powershell
 python tests_appium/generate_e2e_excel.py <path_ke_results.json>
 ```
-> **Catatan:** Pastikan file `docs/HASIL_TESTING_E2E.xlsx` tidak sedang terbuka di Microsoft Excel saat skrip dijalankan agar tidak terkena `PermissionError`.
+> **Catatan:** Pastikan file Excel di `docs/` tidak sedang terbuka di Microsoft Excel saat skrip dijalankan agar tidak terkena `PermissionError`.
 
 ---
 
 ## 6. Catatan Akun Uji & Data Dummy Database
 
-- Skrip `tests_appium/test_tiramsehat_e2e.py` dan `integration_test/app_e2e_test.dart` mengirim data nyata ke backend (menambahkan kumbung `Kumbung Uji ...`, catatan panen `12.5 Kg`, dan akun `Petani Uji E2E`).
-- Jika menjalankan pengujian berulang kali pada database yang sama (Neon PostgreSQL), bersihkan data uji (`Kumbung Uji %`, `Petani Uji E2E`, dan entri panen `12.5 Kg` uji) setelah sesi testing selesai agar database tetap rapi dan pengujian berikutnya tidak bentrok dengan data lama.
+- Skrip `tests_appium/test_tiramsehat_e2e.py` dan `integration_test/app_e2e_test.dart` mengirim data nyata ke backend (menambahkan sementara kumbung `Kumbung Uji ...` lalu menghapusnya, catatan panen `10 Kg` + penjualan `5 Kg`, dan akun `Petani Uji E2E`).
+- Jika menjalankan pengujian berulang kali pada database yang sama (Neon PostgreSQL), bersihkan data uji (`Petani Uji E2E` dan entri panen/penjualan uji `10 Kg` / `5 Kg`) setelah sesi testing selesai agar database tetap rapi dan pengujian berikutnya tidak bentrok dengan data lama.

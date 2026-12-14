@@ -269,11 +269,11 @@ class _LoginScreenState extends State<LoginScreen>
         final code = res.error?.code ?? 'AUTH_ERROR';
         final String message;
         if (code == 'UNAUTHENTICATED' || code == 'http_401') {
-          message = 'Nomor WhatsApp / ID Petani atau PIN salah. Silakan periksa kembali.';
+          message = 'Nomor WhatsApp atau PIN salah. Silakan periksa kembali.';
         } else if (code == 'ROLE_MISMATCH' || code == 'http_403') {
           message = res.error?.message ?? 'Role akun tidak sesuai pilihan Anda. Silakan ganti pilihan role.';
         } else if (code == 'http_422' || code == 'VALIDATION_ERROR') {
-          message = 'Format Nomor WhatsApp / ID Petani atau PIN tidak valid (4–8 angka).';
+          message = 'Format Nomor WhatsApp atau PIN tidak valid (4–8 angka).';
         } else {
           message = res.error?.message ?? 'Login gagal. Silakan coba lagi.';
         }

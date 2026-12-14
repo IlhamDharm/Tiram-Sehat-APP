@@ -98,134 +98,200 @@ class _AppShellState extends ConsumerState<AppShell> {
     }
 
     if (!mounted) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.bg,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              user.role.isPengelola
-                  ? 'Kelola dan Pilih Kumbung'
-                  : 'Pindah Kumbung (${user.role.label})',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              user.role.isPengelola
-                  ? 'Pilih kumbung untuk melihat pencatatan atau tambah kumbung baru.'
-                  : 'Anda hanya dapat berpindah ke kumbung yang ditugaskan oleh Pengelola.',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 12.5,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 14),
-            if (kumbungs.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  'Belum ada kumbung terdaftar.',
-                  style: GoogleFonts.plusJakartaSans(color: AppColors.textMuted),
-                ),
-              )
-            else
-              ...kumbungs.map((k) {
-                final isSelected = k.id == activeId;
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    isSelected
-                        ? Icons.radio_button_checked_rounded
-                        : Icons.radio_button_off_rounded,
-                    color: isSelected
-                        ? AppColors.primary600
-                        : AppColors.textMuted,
-                  ),
-                  title: Text(
-                    k.name,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                      color: AppColors.textPrimary,
+    final scrollController = ScrollController();
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: AppColors.bg,
+        isScrollControlled: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (ctx) {
+          final maxSheetHeight = MediaQuery.sizeOf(ctx).height * 0.78;
+          final isScrollableList = kumbungs.length > 4;
+
+          return SafeArea(
+            top: false,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxSheetHeight),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 42,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceInset,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          user.role.isPengelola
+                              ? 'Kelola dan Pilih Kumbung'
+                              : 'Pindah Kumbung (${user.role.label})',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          user.role.isPengelola
+                              ? 'Pilih kumbung untuk melihat pencatatan atau tambah kumbung baru.'
+                              : 'Anda hanya dapat berpindah ke kumbung yang ditugaskan oleh Pengelola.',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12.5,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  subtitle: Text('Kode: ${k.code}'),
-                  trailing: user.role.isPengelola
-                      ? Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: 'Edit Kumbung',
-                              onPressed: () {
-                                Navigator.of(ctx).pop();
-                                _openEditKumbungDialog(k);
-                              },
-                              icon: const Icon(Icons.edit_outlined, size: 20),
-                              color: AppColors.primary800,
-                            ),
-                            IconButton(
-                              tooltip: 'Hapus Kumbung',
-                              onPressed: () {
-                                Navigator.of(ctx).pop();
-                                _confirmDeleteKumbung(k);
-                              },
-                              icon: const Icon(
-                                Icons.delete_outline_rounded,
-                                size: 20,
-                              ),
-                              color: AppColors.danger600,
-                            ),
-                          ],
-                        )
-                      : null,
-                  onTap: () async {
-                    Navigator.of(ctx).pop();
-                    if (k.id == activeId) return;
-                    if (api.hasToken) {
-                      try {
-                        await api.post(
-                          '/api/v1/kumbungs/switch',
-                          body: {'kumbung_id': k.id},
-                        );
-                      } catch (_) {}
-                    }
-                    ref.read(activeKumbungIdProvider.notifier).state = k.id;
-                    ref.read(currentUserProvider.notifier).state =
-                        user.copyWith(activeKumbungId: k.id);
-                    await ref
-                        .read(historyControllerProvider.notifier)
-                        .refreshFromRemote();
-                  },
-                );
-              }),
-            if (user.role.isPengelola) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    _openCreateKumbungDialog();
-                  },
-                  icon: const Icon(Icons.add_home_work_rounded),
-                  label: const Text('Tambah Kumbung Baru'),
-                ),
+                  if (kumbungs.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                      child: Text(
+                        'Belum ada kumbung terdaftar.',
+                        style: GoogleFonts.plusJakartaSans(
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    )
+                  else
+                    Flexible(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: isScrollableList ? 304 : double.infinity,
+                        ),
+                        child: Scrollbar(
+                          controller: scrollController,
+                          thumbVisibility: isScrollableList,
+                          child: ListView.builder(
+                            controller: scrollController,
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            itemCount: kumbungs.length,
+                            itemBuilder: (context, index) {
+                              final k = kumbungs[index];
+                              final isSelected = k.id == activeId;
+                              return ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: Icon(
+                                  isSelected
+                                      ? Icons.radio_button_checked_rounded
+                                      : Icons.radio_button_off_rounded,
+                                  color: isSelected
+                                      ? AppColors.primary600
+                                      : AppColors.textMuted,
+                                ),
+                                title: Text(
+                                  k.name,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                subtitle: Text('Kode: ${k.code}'),
+                                trailing: user.role.isPengelola
+                                    ? Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            tooltip: 'Edit Kumbung',
+                                            onPressed: () {
+                                              Navigator.of(ctx).pop();
+                                              _openEditKumbungDialog(k);
+                                            },
+                                            icon: const Icon(
+                                              Icons.edit_outlined,
+                                              size: 20,
+                                            ),
+                                            color: AppColors.primary800,
+                                          ),
+                                          IconButton(
+                                            tooltip: 'Hapus Kumbung',
+                                            onPressed: () {
+                                              Navigator.of(ctx).pop();
+                                              _confirmDeleteKumbung(k);
+                                            },
+                                            icon: const Icon(
+                                              Icons.delete_outline_rounded,
+                                              size: 20,
+                                            ),
+                                            color: AppColors.danger600,
+                                          ),
+                                        ],
+                                      )
+                                    : null,
+                                onTap: () async {
+                                  Navigator.of(ctx).pop();
+                                  if (k.id == activeId) return;
+                                  if (api.hasToken) {
+                                    try {
+                                      await api.post(
+                                        '/api/v1/kumbungs/switch',
+                                        body: {'kumbung_id': k.id},
+                                      );
+                                    } catch (_) {}
+                                  }
+                                  ref
+                                      .read(activeKumbungIdProvider.notifier)
+                                      .state = k.id;
+                                  ref
+                                      .read(currentUserProvider.notifier)
+                                      .state = user.copyWith(
+                                    activeKumbungId: k.id,
+                                  );
+                                  await ref
+                                      .read(historyControllerProvider.notifier)
+                                      .refreshFromRemote();
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (user.role.isPengelola)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            _openCreateKumbungDialog();
+                          },
+                          icon: const Icon(Icons.add_home_work_rounded),
+                          label: const Text('Tambah Kumbung Baru'),
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox(height: 20),
+                ],
               ),
-            ],
-          ],
-        ),
-      ),
-    );
+            ),
+          );
+        },
+      );
+    } finally {
+      scrollController.dispose();
+    }
   }
 
   Future<void> _openCreateKumbungDialog() async {

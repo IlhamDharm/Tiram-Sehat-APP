@@ -55,18 +55,20 @@ def driver():
 
 
 def find_by_desc_or_text(wait: WebDriverWait, label: str):
-    """Flutter merender teks sebagai content-desc (Accessibility) di UiAutomator2."""
+    """Mencari elemen Flutter baik melalui content-desc (Accessibility) maupun text."""
+    escaped = label.replace('"', '\\"')
     locator = (
-        AppiumBy.ANDROID_UIAUTOMATOR,
-        f'new UiSelector().descriptionContains("{label}")',
+        AppiumBy.XPATH,
+        f'//*[contains(@content-desc, "{escaped}") or contains(@text, "{escaped}")]',
     )
     return wait.until(EC.presence_of_element_located(locator))
 
 
 def find_exact_desc(wait: WebDriverWait, label: str):
+    escaped = label.replace('"', '\\"')
     locator = (
-        AppiumBy.ANDROID_UIAUTOMATOR,
-        f'new UiSelector().description("{label}")',
+        AppiumBy.XPATH,
+        f'//*[@content-desc="{escaped}" or @text="{escaped}"]',
     )
     return wait.until(EC.presence_of_element_located(locator))
 
@@ -87,15 +89,59 @@ def scroll_and_find(driver, label: str, max_swipes: int = 4):
     return find_by_desc_or_text(WebDriverWait(driver, 6, poll_frequency=0.2), label)
 
 
+def scroll_up_and_find(driver, label: str, max_swipes: int = 4):
+    """Scroll ke atas jika elemen Flutter berada di bagian atas halaman."""
+    short_wait = WebDriverWait(driver, 1.5, poll_frequency=0.2)
+    for _ in range(max_swipes):
+        try:
+            return find_by_desc_or_text(short_wait, label)
+        except Exception:
+            size = driver.get_window_size()
+            x = size["width"] // 2
+            y_start = int(size["height"] * 0.28)
+            y_end = int(size["height"] * 0.78)
+            driver.swipe(x, y_start, x, y_end, 420)
+            time.sleep(0.3)
+    return find_by_desc_or_text(WebDriverWait(driver, 6, poll_frequency=0.2), label)
+
+
 def dismiss_tour_if_visible(driver):
     """Tutup overlay Feature Tour jika otomatis muncul untuk user baru."""
     try:
-        short_wait = WebDriverWait(driver, 1.2, poll_frequency=0.2)
+        short_wait = WebDriverWait(driver, 2.5, poll_frequency=0.2)
         skip_btn = find_exact_desc(short_wait, "Lewati")
         skip_btn.click()
-        time.sleep(0.25)
+        time.sleep(0.35)
     except Exception:
         pass
+
+
+def enter_edittext(driver, index: int, value: str, clear_chars: int = 0):
+    """Re-query EditText agar tidak stale dan pastikan isi lama bersih sebelum mengetik."""
+    WebDriverWait(driver, 8, poll_frequency=0.2).until(
+        lambda d: len(d.find_elements(AppiumBy.CLASS_NAME, "android.widget.EditText")) > index
+    )
+    el = driver.find_elements(AppiumBy.CLASS_NAME, "android.widget.EditText")[index]
+    el.click()
+    time.sleep(0.25)
+    if clear_chars > 0:
+        try:
+            el.clear()
+            time.sleep(0.15)
+        except Exception:
+            pass
+        try:
+            el = driver.find_elements(AppiumBy.CLASS_NAME, "android.widget.EditText")[index]
+            # KEYCODE_MOVE_END (123) lalu hapus ke belakang agar pasti kosong dari ujung kanan
+            driver.press_keycode(123)
+            for _ in range(clear_chars):
+                driver.press_keycode(67)
+            time.sleep(0.15)
+        except Exception:
+            pass
+    el = driver.find_elements(AppiumBy.CLASS_NAME, "android.widget.EditText")[index]
+    el.send_keys(value)
+    time.sleep(0.25)
 
 
 def safe_hide_keyboard(driver):
@@ -120,49 +166,69 @@ def navigate_back_flutter(driver):
 
 
 def test_tc01_onboarding(driver):
-    """APP-01: Onboarding tampil dan tombol Lewati mengarahkan ke Login."""
+    """APP-01: Onboarding 3 slide tampil dan navigasi ke halaman Login."""
     wait = WebDriverWait(driver, 20)
+    # Tunggu StartupSplashOverlay (~3.2 detik) selesai agar tap tidak terblokir
+    time.sleep(3.5)
     find_by_desc_or_text(wait, "TiramSehat")
-    time.sleep(1.0)
-    find_by_desc_or_text(wait, "Lewati").click()
-    time.sleep(1.2)
+    find_by_desc_or_text(wait, "Deteksi Cepat Kontaminasi Baglog")
+
+    find_by_desc_or_text(wait, "Lanjut").click()
+    time.sleep(0.6)
+    find_by_desc_or_text(wait, "Panduan Mitigasi Langkah demi Langkah")
+
+    find_by_desc_or_text(wait, "Lanjut").click()
+    time.sleep(0.6)
+    find_by_desc_or_text(wait, "Catat Panen & Estimasi Pendapatan")
+
     try:
-        find_by_desc_or_text(WebDriverWait(driver, 6, poll_frequency=0.25), "Selamat Datang,")
+        find_by_desc_or_text(
+            WebDriverWait(driver, 4, poll_frequency=0.2), "Mulai Sekarang"
+        ).click()
     except Exception:
-        find_by_desc_or_text(WebDriverWait(driver, 3), "Lewati").click()
-        find_by_desc_or_text(wait, "Selamat Datang,")
+        find_by_desc_or_text(wait, "Lewati").click()
+    find_by_desc_or_text(wait, "Selamat Datang,")
 
 
 def test_tc02_login_pengelola(driver):
-    """APP-02: Pilih role Pengelola, negative test PIN salah, dan positive login."""
+    """APP-02: Dialog Lupa PIN, validasi input kosong/PIN pendek/salah, dan login Pengelola."""
     wait = WebDriverWait(driver, 20)
 
+    # Cek dialog bantuan Lupa PIN Masuk
+    find_by_desc_or_text(wait, "Lupa PIN Masuk?").click()
+    find_by_desc_or_text(wait, "Bantuan Pemulihan Akun")
+    find_exact_desc(wait, "Mengerti").click()
+    time.sleep(0.4)
+
+    # Pilih role Pengelola
     find_by_desc_or_text(wait, "Pengelola").click()
     time.sleep(0.4)
     find_by_desc_or_text(wait, "Selamat Datang, Pengelola!")
 
+    # Negative Test 1: Input kosong
+    scroll_and_find(driver, "Masuk ke Kumbung").click()
+    find_by_desc_or_text(wait, "Masukkan Nomor WhatsApp/ID Petani dan PIN.")
+
     inputs = driver.find_elements(AppiumBy.CLASS_NAME, "android.widget.EditText")
     assert len(inputs) >= 2, "Minimal harus ada 2 input field (WhatsApp & PIN)"
 
-    # Negative Test: PIN salah
-    inputs[0].click()
-    inputs[0].send_keys("081100001111")
-    inputs[1].click()
-    inputs[1].send_keys("999999")
+    # Negative Test 2: PIN kurang dari 4 digit
+    enter_edittext(driver, 0, os.environ.get("TEST_MANAGER_PHONE", "081100001111"))
+    enter_edittext(driver, 1, "123")
+    safe_hide_keyboard(driver)
+    scroll_and_find(driver, "Masuk ke Kumbung").click()
+    find_by_desc_or_text(wait, "4–8 angka")
+
+    # Negative Test 3: PIN salah
+    enter_edittext(driver, 1, "999999", clear_chars=8)
     safe_hide_keyboard(driver)
 
     scroll_and_find(driver, "Masuk ke Kumbung").click()
     time.sleep(2.5)
     find_by_desc_or_text(wait, "Selamat Datang, Pengelola!")
 
-    # Positive Test: PIN valid (hapus PIN sebelumnya pakai backspace agar field obscure benar-benar kosong)
-    inputs = driver.find_elements(AppiumBy.CLASS_NAME, "android.widget.EditText")
-    inputs[1].click()
-    time.sleep(0.2)
-    for _ in range(8):
-        driver.press_keycode(67)
-    time.sleep(0.2)
-    inputs[1].send_keys("123456")
+    # Positive Test: PIN valid
+    enter_edittext(driver, 1, os.environ.get("TEST_MANAGER_PIN", "123456"), clear_chars=8)
     safe_hide_keyboard(driver)
 
     scroll_and_find(driver, "Masuk ke Kumbung").click()
@@ -171,21 +237,36 @@ def test_tc02_login_pengelola(driver):
 
 
 def test_tc03_beranda_dan_kelola_kumbung(driver):
-    """APP-03: Verifikasi Beranda, Tambah Kumbung Baru, dan Edit Kumbung."""
+    """APP-03: Verifikasi Beranda, sheet Atur Baglog, dan CRUD Kumbung (Tambah/Edit/Hapus)."""
     wait = WebDriverWait(driver, 15)
-    find_by_desc_or_text(wait, "Selamat Datang, Pengelola Utama")
+    dismiss_tour_if_visible(driver)
     find_by_desc_or_text(wait, "Estimasi Pendapatan Panen")
+    scroll_and_find(driver, "Ringkasan Siklus Baglog")
+
+    # Uji buka sheet Atur Total Baglog Kumbung
+    scroll_and_find(driver, "Atur").click()
+    find_by_desc_or_text(wait, "Atur Total Baglog Kumbung")
+    driver.back()
+    time.sleep(0.5)
 
     # Buka switcher Kumbung di AppHeader (pill kanan atas)
     try:
         try:
-            find_by_desc_or_text(WebDriverWait(driver, 3, poll_frequency=0.2), "Tambah Kumb").click()
+            find_by_desc_or_text(
+                WebDriverWait(driver, 3, poll_frequency=0.2), "Tambah Kumb"
+            ).click()
         except Exception:
-            find_by_desc_or_text(WebDriverWait(driver, 4, poll_frequency=0.2), "Kumbung").click()
-        find_by_desc_or_text(wait, "Kelola & Pilih Kumbung")
+            kumbung_els = driver.find_elements(
+                AppiumBy.ANDROID_UIAUTOMATOR,
+                'new UiSelector().descriptionContains("Kumb")',
+            )
+            assert kumbung_els, "Pill Kumbung di AppHeader tidak ditemukan"
+            min(kumbung_els, key=lambda el: el.location["y"]).click()
+
+        find_by_desc_or_text(wait, "Kelola dan Pilih Kumbung")
         time.sleep(0.8)
 
-        # Tambah Kumbung Baru (pakai exact match agar tidak kena teks subtitle)
+        # Tambah Kumbung Baru (hanya Nama Kumbung & Kode Kumbung)
         btn_tambah = find_exact_desc(wait, "Tambah Kumbung Baru")
         btn_tambah.click()
         time.sleep(0.8)
@@ -196,10 +277,8 @@ def test_tc03_beranda_dan_kelola_kumbung(driver):
         )
         dlg_inputs = driver.find_elements(AppiumBy.CLASS_NAME, "android.widget.EditText")
         assert len(dlg_inputs) >= 2
-        dlg_inputs[0].click()
-        dlg_inputs[0].send_keys(f"Kumbung Uji {TEST_KUMBUNG_CODE}")
-        dlg_inputs[1].click()
-        dlg_inputs[1].send_keys(TEST_KUMBUNG_CODE)
+        enter_edittext(driver, 0, f"Kumbung Uji {TEST_KUMBUNG_CODE}")
+        enter_edittext(driver, 1, TEST_KUMBUNG_CODE)
         try:
             find_exact_desc(WebDriverWait(driver, 3, poll_frequency=0.2), "Simpan").click()
         except Exception:
@@ -207,31 +286,48 @@ def test_tc03_beranda_dan_kelola_kumbung(driver):
             find_exact_desc(wait, "Simpan").click()
         time.sleep(1.5)
 
-        # Buka lagi switcher lewat pill AppHeader (elemen paling atas, pakai "Kumb" karena bisa terpotong "Tambah Kumb...")
+        # Buka lagi switcher untuk uji Edit Kumbung & bersihkan Kumbung Uji (Hapus Kumbung)
         kumbung_els = driver.find_elements(
             AppiumBy.ANDROID_UIAUTOMATOR,
             'new UiSelector().descriptionContains("Kumb")',
         )
         assert kumbung_els, "Pill Kumbung di AppHeader tidak ditemukan"
         min(kumbung_els, key=lambda el: el.location["y"]).click()
-        find_by_desc_or_text(wait, "Kelola & Pilih Kumbung")
-        time.sleep(0.6)
-        find_by_desc_or_text(wait, "Edit Kumbung").click()
+        find_by_desc_or_text(wait, "Kelola dan Pilih Kumbung")
+        find_by_desc_or_text(wait, f"Kumbung Uji {TEST_KUMBUNG_CODE}")
+        time.sleep(0.5)
+
+        edit_btns = driver.find_elements(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            'new UiSelector().descriptionContains("Edit Kumbung")',
+        )
+        edit_btns[-1].click()
         time.sleep(0.5)
         find_exact_desc(wait, "Batal").click()
         time.sleep(0.4)
-        # Tutup bottom sheet Kelola & Pilih Kumbung agar navbar bawah kembali aktif
-        try:
-            find_by_desc_or_text(WebDriverWait(driver, 1.5, poll_frequency=0.2), "Kelola & Pilih Kumbung")
-            driver.back()
-            time.sleep(0.4)
-        except Exception:
-            pass
+
+        # Buka lagi switcher lalu hapus kumbung uji agar database tetap bersih
+        kumbung_els = driver.find_elements(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            'new UiSelector().descriptionContains("Kumb")',
+        )
+        min(kumbung_els, key=lambda el: el.location["y"]).click()
+        find_by_desc_or_text(wait, "Kelola dan Pilih Kumbung")
+        time.sleep(0.5)
+        del_btns = driver.find_elements(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            'new UiSelector().descriptionContains("Hapus Kumbung")',
+        )
+        del_btns[-1].click()
+        find_by_desc_or_text(wait, "Hapus Kumbung?")
+        find_exact_desc(wait, "Hapus").click()
+        time.sleep(1.2)
     except Exception:
-        # Pastikan modal/sheet tertutup tanpa keluar dari aplikasi
-        for modal_label in ("Batal", "Kelola & Pilih Kumbung"):
+        for modal_label in ("Batal", "Kelola dan Pilih Kumbung"):
             try:
-                el = find_by_desc_or_text(WebDriverWait(driver, 1, poll_frequency=0.2), modal_label)
+                el = find_by_desc_or_text(
+                    WebDriverWait(driver, 1, poll_frequency=0.2), modal_label
+                )
                 if modal_label == "Batal":
                     el.click()
                 else:
@@ -242,24 +338,48 @@ def test_tc03_beranda_dan_kelola_kumbung(driver):
         raise
 
 
-def test_tc04_buku_panen(driver):
-    """APP-04: Buka Buku Panen, input berat 12.5 Kg, dan simpan ke Riwayat & Kas."""
+def test_tc04_transaksi(driver):
+    """APP-04: Tab Transaksi — Catat Panen, Penjualan Multi-Buyer (+ validasi stok), & Riwayat & Kas."""
     wait = WebDriverWait(driver, 15)
-    find_by_desc_or_text(wait, "Buku Panen").click()
+    find_exact_desc(wait, "Transaksi").click()
     dismiss_tour_if_visible(driver)
-    find_by_desc_or_text(wait, "Catat Hasil Panen")
+    scroll_and_find(driver, "Berat Jamur Segar Dipanen")
 
     weight_inputs = driver.find_elements(AppiumBy.CLASS_NAME, "android.widget.EditText")
     assert len(weight_inputs) >= 1, "Input angka berat jamur harus tersedia"
-    weight_inputs[0].click()
-    weight_inputs[0].clear()
-    weight_inputs[0].send_keys("12.5")
+    enter_edittext(driver, 0, "10", clear_chars=8)
     safe_hide_keyboard(driver)
 
-    scroll_and_find(driver, "Simpan Data Panen").click()
+    scroll_and_find(driver, "Simpan Hasil Panen").click()
     time.sleep(1.5)
-    find_by_desc_or_text(wait, "Catatan Riwayat Petik & Kas")
+
+    # Otomatis pindah ke tab Penjualan setelah Catat Panen (outer scroll tetap di bawah -> scroll up)
+    scroll_up_and_find(driver, "STOK PANEN TERSEDIA")
+
+    # Scroll ke bagian Berat Dijual agar input berat tampil di layar
+    scroll_and_find(driver, "Berat Dijual ke")
+    WebDriverWait(driver, 8, poll_frequency=0.2).until(
+        lambda d: len(d.find_elements(AppiumBy.CLASS_NAME, "android.widget.EditText")) >= 1
+    )
+    sale_inputs = driver.find_elements(AppiumBy.CLASS_NAME, "android.widget.EditText")
+    assert len(sale_inputs) >= 1
+    enter_edittext(driver, 0, "99999", clear_chars=8)
+    safe_hide_keyboard(driver)
+    find_by_desc_or_text(wait, "Melebihi sisa stok panen")
+
+    # Positive check: jual 5 Kg dengan harga cepat 15k
+    enter_edittext(driver, 0, "5", clear_chars=10)
+    safe_hide_keyboard(driver)
+    scroll_and_find(driver, "15k").click()
+    scroll_and_find(driver, "Catat Penjualan").click()
+    time.sleep(1.5)
+
+    # Pindah ke tab Riwayat & Kas (scroll ke atas sampai tab bar terlihat)
+    scroll_up_and_find(driver, "Riwayat & Kas").click()
     dismiss_tour_if_visible(driver)
+    find_by_desc_or_text(wait, "TOTAL PANEN")
+    find_by_desc_or_text(wait, "TOTAL PENJUALAN")
+    scroll_and_find(driver, "Catatan Riwayat Petik & Kas")
 
 
 def test_tc05_laporan(driver):
@@ -284,27 +404,64 @@ def test_tc05_laporan(driver):
 
 
 def test_tc06_riwayat_dan_inspeksi_manual(driver):
-    """APP-06: Buka Riwayat Deteksi Baglog & verifikasi form Inspeksi Manual."""
+    """APP-06: Buka Riwayat Deteksi Baglog, uji filter chip, & validasi Inspeksi Manual."""
     wait = WebDriverWait(driver, 15)
-    find_by_desc_or_text(wait, "Riwayat").click()
+    find_exact_desc(wait, "Riwayat").click()
     dismiss_tour_if_visible(driver)
     find_by_desc_or_text(wait, "Riwayat Deteksi Baglog")
+
+    for chip in ("Perlu Tindakan", "Harus Dibuang", "Sehat", "Semua Temuan"):
+        find_by_desc_or_text(wait, chip).click()
+        time.sleep(0.25)
 
     scroll_and_find(driver, "Inspeksi Manual Baglog").click()
     time.sleep(0.6)
     dismiss_tour_if_visible(driver)
     try:
-        scroll_and_find(driver, "Simpan Inspeksi Manual")
+        find_by_desc_or_text(wait, "Green Mold")
+        find_by_desc_or_text(wait, "Black Mold")
+        # Negative check: submit tanpa isi lokasi Rak/Baris/Kolom
+        scroll_and_find(driver, "Simpan Inspeksi Manual").click()
+        time.sleep(0.4)
+        scroll_up_and_find(driver, "wajib diisi")
     finally:
         navigate_back_flutter(driver)
 
 
+def test_tc06b_scan_kamera(driver):
+    """APP-09: Buka halaman Scan kamera, verifikasi panduan jarak, Makro, dan Galeri."""
+    wait = WebDriverWait(driver, 15)
+    find_exact_desc(wait, "Scan").click()
+    time.sleep(1.5)
+    dismiss_tour_if_visible(driver)
+
+    distance_pill = find_by_desc_or_text(wait, "Jarak Optimal:")
+    find_by_desc_or_text(wait, "Makro").click()
+    time.sleep(0.3)
+    find_by_desc_or_text(wait, "Galeri")
+
+    # Ketuk tombol back kiri atas sejajar dengan pill Jarak Optimal
+    rect = distance_pill.rect
+    size = driver.get_window_size()
+    back_x = int(size["width"] * 0.11)
+    back_y = rect["y"] + rect["height"] // 2
+    driver.tap([(back_x, back_y)])
+    find_by_desc_or_text(wait, "Beranda")
+
+
 def test_tc07_profil_dan_kelola_petani(driver):
-    """APP-07: Buka Profil, tambah akun Petani di Kelola Akun Petani, lalu Logout."""
+    """APP-07: Buka Profil, cek Ganti PIN, tambah akun Petani di Kelola Akun Petani, lalu Logout."""
     wait = WebDriverWait(driver, 15)
     find_by_desc_or_text(wait, "Profil").click()
     time.sleep(0.5)
-    find_by_desc_or_text(wait, "Ganti Password / PIN")
+    find_by_desc_or_text(wait, "Ganti Password / PIN").click()
+    time.sleep(0.4)
+    find_by_desc_or_text(wait, "Simpan PIN")
+    find_exact_desc(wait, "Batal").click()
+    time.sleep(0.4)
+
+    find_by_desc_or_text(wait, "Profil").click()
+    time.sleep(0.4)
     find_by_desc_or_text(wait, "Kelola Akun Petani").click()
     time.sleep(0.8)
     dismiss_tour_if_visible(driver)
@@ -319,14 +476,9 @@ def test_tc07_profil_dan_kelola_petani(driver):
     )
     f_inputs = driver.find_elements(AppiumBy.CLASS_NAME, "android.widget.EditText")
     assert len(f_inputs) >= 3
-    f_inputs[0].click()
-    f_inputs[0].send_keys("Petani Uji E2E")
-    f_inputs[1].click()
-    f_inputs[1].send_keys(TEST_FARMER_PHONE)
-    f_inputs[2].click()
-    for _ in range(8):
-        driver.press_keycode(67)
-    f_inputs[2].send_keys(TEST_FARMER_PIN)
+    enter_edittext(driver, 0, "Petani Uji E2E")
+    enter_edittext(driver, 1, TEST_FARMER_PHONE)
+    enter_edittext(driver, 2, TEST_FARMER_PIN, clear_chars=8)
     try:
         find_exact_desc(WebDriverWait(driver, 3, poll_frequency=0.2), "Simpan").click()
     except Exception:
@@ -337,7 +489,9 @@ def test_tc07_profil_dan_kelola_petani(driver):
 
     navigate_back_flutter(driver)
     try:
-        find_by_desc_or_text(WebDriverWait(driver, 2, poll_frequency=0.2), "Keluar (Logout)")
+        find_by_desc_or_text(
+            WebDriverWait(driver, 2, poll_frequency=0.2), "Keluar (Logout)"
+        )
     except Exception:
         find_by_desc_or_text(wait, "Profil").click()
         time.sleep(0.6)
@@ -348,30 +502,23 @@ def test_tc07_profil_dan_kelola_petani(driver):
 
 
 def test_tc08_role_petani_hanya_lihat(driver):
-    """APP-08: Login sebagai Petani & verifikasi mode Hanya Lihat di Buku Panen & Laporan."""
+    """APP-08: Login sebagai Petani & verifikasi Mode Lihat Saja di Transaksi, Laporan & Profil."""
     wait = WebDriverWait(driver, 20)
     find_exact_desc(wait, "Petani").click()
     time.sleep(0.4)
     find_by_desc_or_text(wait, "Selamat Datang, Petani!")
 
-    inputs = driver.find_elements(AppiumBy.CLASS_NAME, "android.widget.EditText")
-    inputs[0].click()
-    for _ in range(15):
-        driver.press_keycode(67)
-    inputs[0].send_keys(TEST_FARMER_PHONE)
-    inputs[1].click()
-    for _ in range(8):
-        driver.press_keycode(67)
-    inputs[1].send_keys(TEST_FARMER_PIN)
+    enter_edittext(driver, 0, TEST_FARMER_PHONE, clear_chars=15)
+    enter_edittext(driver, 1, TEST_FARMER_PIN, clear_chars=8)
     safe_hide_keyboard(driver)
 
     scroll_and_find(driver, "Masuk ke Kumbung").click()
-    find_by_desc_or_text(WebDriverWait(driver, 25), "Role: Petani")
+    find_by_desc_or_text(WebDriverWait(driver, 25), "Petani")
     dismiss_tour_if_visible(driver)
 
-    find_by_desc_or_text(wait, "Buku Panen").click()
+    find_by_desc_or_text(wait, "Transaksi").click()
     dismiss_tour_if_visible(driver)
-    find_by_desc_or_text(wait, "Hanya Lihat")
+    find_by_desc_or_text(wait, "Mode Lihat Saja")
 
     find_by_desc_or_text(wait, "Laporan").click()
     dismiss_tour_if_visible(driver)
@@ -379,6 +526,12 @@ def test_tc08_role_petani_hanya_lihat(driver):
 
     find_by_desc_or_text(wait, "Profil").click()
     time.sleep(0.6)
+    manage_farmers_els = driver.find_elements(
+        AppiumBy.ANDROID_UIAUTOMATOR,
+        'new UiSelector().descriptionContains("Kelola Akun Petani")',
+    )
+    assert len(manage_farmers_els) == 0, "Petani tidak boleh melihat menu Kelola Akun Petani"
+
     scroll_and_find(driver, "Keluar (Logout)").click()
     find_by_desc_or_text(wait, "Keluar dari Akun?")
     find_exact_desc(wait, "Keluar").click()
