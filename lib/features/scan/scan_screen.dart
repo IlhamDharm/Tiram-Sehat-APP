@@ -52,6 +52,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   String? _cameraError;
   bool _flashOn = false;
   bool _macroOn = false;
+  bool _isCapturing = false;
+  bool _initializingCamera = false;
 
   Uint8List? _capturedBytes;
   ScanResult? _scanResult;
@@ -144,23 +146,88 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final cameraController = _controller;
-
-    // Abaikan jika controller belum siap
-    if (cameraController == null || !cameraController.value.isInitialized) {
-      return;
-    }
-
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused) {
-      cameraController.dispose();
-      _controller = null;
-    } else if (state == AppLifecycleState.resumed) {
-      _initializeCamera();
+    switch (state) {
+      case AppLifecycleState.inactive:
+        // Transisi singkat (dialog izin, notifikasi, keyboard) tidak perlu
+        // melepas kamera agar preview tidak "beku" saat kembali ke viewfinder.
+        break;
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        unawaited(_releaseCamera());
+      case AppLifecycleState.resumed:
+        if (_phase == ScanPhase.viewfinder) {
+          unawaited(_ensureCameraReady());
+        }
     }
   }
 
+  bool get _isAppActive {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state == null ||
+        state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive;
+  }
+
+  Future<void> _releaseCamera() async {
+    final controller = _controller;
+    _controller = null;
+    if (mounted) {
+      setState(() {});
+    }
+    if (controller == null) return;
+    try {
+      await controller.dispose();
+    } catch (e) {
+      debugPrint('Error disposing camera: $e');
+    }
+  }
+
+  /// Memastikan kamera siap dipakai sebelum pengguna memotret lagi.
+  Future<void> _ensureCameraReady() async {
+    final controller = _controller;
+    final isUsable =
+        controller != null &&
+        controller.value.isInitialized &&
+        !controller.value.hasError;
+
+    if (isUsable) {
+      if (controller.value.isPreviewPaused) {
+        try {
+          await controller.resumePreview();
+          return;
+        } catch (e) {
+          debugPrint('Resume preview gagal, inisialisasi ulang kamera: $e');
+        }
+      } else {
+        return;
+      }
+    }
+
+    await _initializeCamera();
+  }
+
   Future<void> _initializeCamera() async {
+    if (_initializingCamera) return;
+    _initializingCamera = true;
+
+    // Lepas controller lama (bisa jadi sudah tidak valid) supaya kamera tidak
+    // dipakai dua kali oleh sensor yang sama.
+    final previousController = _controller;
+    _controller = null;
+    if (previousController != null) {
+      try {
+        await previousController.dispose();
+      } catch (e) {
+        debugPrint('Error disposing previous camera: $e');
+      }
+    }
+
+    if (!mounted) {
+      _initializingCamera = false;
+      return;
+    }
+
     setState(() {
       _isInitializing = true;
       _cameraError = null;
@@ -195,17 +262,21 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
 
-      _controller = controller;
-
       await controller.initialize();
 
-      if (mounted) {
-        setState(() {
-          _isInitializing = false;
-          _flashOn = false;
-          _macroOn = false;
-        });
+      // Buang controller jika widget sudah dilepas atau aplikasi sedang tidak
+      // aktif agar tidak ada kamera yang menggantung di latar belakang.
+      if (!mounted || !_isAppActive) {
+        await controller.dispose();
+        return;
       }
+
+      _controller = controller;
+      setState(() {
+        _isInitializing = false;
+        _flashOn = false;
+        _macroOn = false;
+      });
     } on CameraException catch (e) {
       debugPrint('CameraException [${e.code}]: ${e.description}');
       if (mounted) {
@@ -223,6 +294,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
               'Terjadi kendala saat mengakses kamera perangkat ($e).';
         });
       }
+    } finally {
+      _initializingCamera = false;
     }
   }
 
@@ -280,19 +353,26 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   }
 
   Future<void> _capture() async {
-    Uint8List? bytes;
-    if (_controller != null && _controller!.value.isInitialized) {
-      try {
-        final xFile = await _controller!.takePicture();
-        bytes = await xFile.readAsBytes();
-      } catch (e) {
-        debugPrint('Take picture error: $e');
-      }
-    }
+    if (_isCapturing || _phase != ScanPhase.viewfinder) return;
+    _isCapturing = true;
 
-    // Jika di lingkungan emulator kamera tidak mengembalikan bytes, gunakan sampel gambar JPEG
-    // agar proses upload ke Cloudinary & Neon DB tetap berjalan nyata.
-    bytes ??= _generateSampleImageBytes();
+    Uint8List? bytes;
+    try {
+      if (_controller != null && _controller!.value.isInitialized) {
+        try {
+          final xFile = await _controller!.takePicture();
+          bytes = await xFile.readAsBytes();
+        } catch (e) {
+          debugPrint('Take picture error: $e');
+        }
+      }
+
+      // Jika di lingkungan emulator kamera tidak mengembalikan bytes, gunakan sampel gambar JPEG
+      // agar proses upload ke Cloudinary & Neon DB tetap berjalan nyata.
+      bytes ??= _generateSampleImageBytes();
+    } finally {
+      _isCapturing = false;
+    }
 
     if (mounted) {
       setState(() {
@@ -428,6 +508,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       _resultTourScheduled = false;
       _phase = ScanPhase.viewfinder;
     });
+    // Pastikan kamera benar-benar hidup lagi saat pengguna ingin memindai
+    // baglog berikutnya (mis. setelah controller terlepas oleh lifecycle).
+    unawaited(_ensureCameraReady());
   }
 
   Future<void> _handleSaveToHistory(
@@ -597,6 +680,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     final isCameraReady =
         _controller != null &&
         _controller!.value.isInitialized &&
+        !_controller!.value.hasError &&
         !_isInitializing &&
         _cameraError == null;
 
