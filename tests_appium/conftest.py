@@ -1,28 +1,24 @@
-"""Pytest plugin lokal untuk otomatis meng-generate Excel QC 6-sheet setelah run Appium selesai."""
+"""Pytest plugin lokal untuk otomatis memperbarui laporan Excel E2E per tool setelah run Appium selesai."""
 from __future__ import annotations
 
 import os
+import time
 from datetime import datetime
 from pathlib import Path
 
 import pytest
 
-from generate_e2e_excel import DEFAULT_OUT, export_excel
+from generate_e2e_excel import APPIUM_CASES, DEFAULT_OUT, export_excel
 
-# Pemetaan fungsi pytest Appium -> daftar ID Test Case pada sheet Test Case
-FUNC_TO_TC_IDS: dict[str, list[str]] = {
-    "test_tc01_onboarding": ["TC-001"],
-    "test_tc02_login_pengelola": ["TC-002"],
-    "test_tc03_beranda_dan_kelola_kumbung": ["TC-003", "TC-004"],
-    "test_tc06b_scan_kamera": ["TC-005"],
-    "test_tc04_transaksi": ["TC-006", "TC-007", "TC-008"],
-    "test_tc05_laporan": ["TC-009", "TC-010"],
-    "test_tc06_riwayat_dan_inspeksi_manual": ["TC-011"],
-    "test_tc07_profil_dan_kelola_petani": ["TC-012"],
-    "test_tc08_role_petani_hanya_lihat": ["TC-013"],
-}
+KNOWN_APPIUM_FUNCS = {c["fungsi"] for c in APPIUM_CASES}
+_RUN_RESULTS: dict[str, dict] = {}
+_SESSION_START: float = 0.0
 
-_RUN_OUTCOMES: dict[str, str] = {}
+
+def pytest_sessionstart(session):
+    global _SESSION_START
+    _SESSION_START = time.monotonic()
+    _RUN_RESULTS.clear()
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -30,47 +26,48 @@ def pytest_runtest_makereport(item, call):
     outcome = yield
     rep = outcome.get_result()
     func_name = item.originalname or item.name
-    if func_name not in FUNC_TO_TC_IDS:
+    if func_name not in KNOWN_APPIUM_FUNCS:
         return
 
     if rep.when == "setup" and rep.failed:
-        _RUN_OUTCOMES[func_name] = "Blocked"
+        _RUN_RESULTS[func_name] = {
+            "status": "BLOCKED",
+            "durasi": round(rep.duration, 1),
+            "pesan": f"Setup gagal: {rep.longreprtext.splitlines()[-1] if rep.longreprtext else 'lihat log'}",
+        }
     elif rep.when == "call":
         if rep.passed:
-            _RUN_OUTCOMES[func_name] = "Pass"
+            _RUN_RESULTS[func_name] = {"status": "PASS", "durasi": round(rep.duration, 1)}
         elif rep.failed:
-            _RUN_OUTCOMES[func_name] = "Fail"
+            last_line = rep.longreprtext.splitlines()[-1] if rep.longreprtext else "Gagal"
+            _RUN_RESULTS[func_name] = {
+                "status": "FAIL",
+                "durasi": round(rep.duration, 1),
+                "pesan": last_line[:220],
+            }
         elif rep.skipped:
-            _RUN_OUTCOMES[func_name] = "Not Run"
+            _RUN_RESULTS[func_name] = {"status": "NOT RUN", "durasi": 0.0}
 
 
 def pytest_sessionfinish(session, exitstatus):
-    if not _RUN_OUTCOMES:
+    if not _RUN_RESULTS:
         return
 
-    cases = []
-    for func_name, status in _RUN_OUTCOMES.items():
-        for tc_id in FUNC_TO_TC_IDS.get(func_name, []):
-            cases.append({
-                "id": tc_id,
-                "status": status,
-                "note": f"tests_appium/test_tiramsehat_e2e.py::{func_name} ({status})",
-            })
-
-    device_id = os.environ.get("ANDROID_DEVICE_ID", "Android Physical Device")
+    total_dur = round(time.monotonic() - _SESSION_START, 1) if _SESSION_START else None
+    device_id = os.environ.get("ANDROID_DEVICE_ID", "RR8W5061CBZ")
     results = {
-        "executed_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "device": f"Android Device ({device_id})",
-        "backend": "FastAPI + Neon PostgreSQL",
-        "cases": cases,
+        "executed_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "device": f"Android Physical Device ({device_id})",
+        "appium": _RUN_RESULTS,
+        "appium_total_durasi": total_dur,
     }
 
     try:
         saved = export_excel(results, out_path=DEFAULT_OUT)
-        print(f"\n[Auto-Excel] Laporan QC 6-sheet otomatis diperbarui: {saved}")
+        print(f"\n[Auto-Excel] Laporan E2E per tool otomatis diperbarui: {saved}")
     except PermissionError:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-        fallback = Path(DEFAULT_OUT).with_name(f"TEST_SCENARIO_CASE_TIRAMSEHAT_SIKLUS2_{ts}.xlsx")
+        fallback = Path(DEFAULT_OUT).with_name(f"HASIL_TESTING_E2E_{ts}.xlsx")
         saved = export_excel(results, out_path=fallback)
         print(
             f"\n[Auto-Excel] File utama sedang terbuka di Excel; "

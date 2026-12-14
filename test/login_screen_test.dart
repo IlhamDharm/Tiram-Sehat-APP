@@ -33,8 +33,8 @@ void main() {
       findsOneWidget,
     );
 
-    expect(find.text('Nomor WhatsApp / ID Petani'), findsOneWidget);
-    expect(find.text('Contoh: 0812×xxx atau P-01'), findsOneWidget);
+    expect(find.text('Nomor WhatsApp'), findsOneWidget);
+    expect(find.text('Contoh: 0812xxxx'), findsOneWidget);
     expect(find.text('PIN Masuk'), findsOneWidget);
     expect(find.text('Ketik 4–8 angka PIN'), findsOneWidget);
     expect(find.text('Lupa PIN Masuk?'), findsOneWidget);

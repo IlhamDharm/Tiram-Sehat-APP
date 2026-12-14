@@ -1,934 +1,575 @@
-"""Generator mandiri laporan QC pengujian E2E Mobile TiramSehat format 6-sheet ISO/IEC/IEEE 29119-3 & ISTQB.
+"""Generator laporan hasil pengujian TiramSehat (per tool) ke Excel.
 
-Dapat dijalankan di laptop mana pun tanpa bergantung pada file template eksternal:
-    python tests_appium/generate_e2e_excel.py
-    python tests_appium/generate_e2e_excel.py [output_path.xlsx]
-    python tests_appium/generate_e2e_excel.py --results results.json [output_path.xlsx]
+Struktur workbook (docs/HASIL_TESTING_E2E.xlsx):
+  1. Ringkasan                 -> rekap per tool + total
+  2. Appium                    -> detail tiap fungsi test Appium
+  3. Flutter integration_test  -> detail tiap checkpoint di app_e2e_test.dart
+  4. Espresso                  -> detail smoke test native Android
+  5. Flutter Unit & Widget     -> detail 24 suite flutter test (test/*_test.dart)
+  6. Backend Pytest            -> detail 7 suite pytest FastAPI & TFLite (backend/tests/)
+  7. Log Bug                   -> bug yang ditemukan selama pengujian
+
+Pemakaian (portabel, bisa di laptop mana pun):
+  python tests_appium/generate_e2e_excel.py                 # pakai data hasil run terakhir yang tercatat
+  python tests_appium/generate_e2e_excel.py output.xlsx     # simpan ke lokasi lain
+Saat `pytest tests_appium/test_tiramsehat_e2e.py` selesai, conftest.py memanggil
+export_excel() otomatis dengan status & durasi asli tiap test Appium.
 """
 from __future__ import annotations
 
-import json
 import sys
+from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from openpyxl import Workbook
-from openpyxl.formatting.rule import CellIsRule, FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
-from openpyxl.worksheet.datavalidation import DataValidation
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_OUT = ROOT_DIR / "docs" / "TEST_SCENARIO_CASE_TIRAMSEHAT_SIKLUS2.xlsx"
+DEFAULT_OUT = ROOT_DIR / "docs" / "HASIL_TESTING_E2E.xlsx"
 
 # ============================================================
-# PALET & GAYA TEMPLATE ISO/IEC/IEEE 29119-3 & ISTQB
+# GAYA
 # ============================================================
-FONT_NAME = "Calibri"
-TITLE_FONT = Font(name=FONT_NAME, size=14, bold=True, color="1F3864")
-SUBTITLE_FONT = Font(name=FONT_NAME, size=10, italic=True, color="595959")
-SECTION_FONT = Font(name=FONT_NAME, size=11, bold=True, color="1F3864")
-HEADER_FONT = Font(name=FONT_NAME, size=10, bold=True, color="FFFFFF")
-BODY_FONT = Font(name=FONT_NAME, size=10, color="1F1F1F")
-BOLD_FONT = Font(name=FONT_NAME, size=10, bold=True, color="1F1F1F")
+GREEN = "0F5E1B"
+HEADER_FILL = PatternFill("solid", fgColor=GREEN)
+HEADER_FONT = Font(color="FFFFFF", bold=True, size=11)
+TITLE_FONT = Font(color=GREEN, bold=True, size=15)
+SECTION_FONT = Font(color=GREEN, bold=True, size=12)
+LABEL_FONT = Font(color="333333", bold=True, size=10)
+BODY_FONT = Font(color="1F1F1F", size=10)
+SUB_FONT = Font(color="4B554B", italic=True, size=10)
+LABEL_FILL = PatternFill("solid", fgColor="EEF4EE")
+TOTAL_FILL = PatternFill("solid", fgColor="DDEBDC")
+THIN = Side(style="thin", color="C9D3C9")
+BORDER = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
+WRAP_TOP = Alignment(vertical="top", wrap_text=True)
+CENTER = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
-NAVY_FILL = PatternFill("solid", fgColor="1F3864")
-GREY_HEADER_FILL = PatternFill("solid", fgColor="7F7F7F")
-YELLOW_FILL = PatternFill("solid", fgColor="FFF9E5")
-GREY_FORMULA_FILL = PatternFill("solid", fgColor="EEF2F7")
-SECTION_FILL = PatternFill("solid", fgColor="D9E1F2")
-WHITE_FILL = PatternFill("solid", fgColor="FFFFFF")
-
-PASS_FILL = PatternFill("solid", fgColor="E2EFDA")
-PASS_FONT = Font(name=FONT_NAME, size=10, bold=True, color="375623")
-FAIL_FILL = PatternFill("solid", fgColor="FCE4D6")
-FAIL_FONT = Font(name=FONT_NAME, size=10, bold=True, color="C00000")
-BLOCKED_FILL = PatternFill("solid", fgColor="FFF2CC")
-BLOCKED_FONT = Font(name=FONT_NAME, size=10, bold=True, color="BF8F00")
-INPROG_FILL = PatternFill("solid", fgColor="D9E1F2")
-INPROG_FONT = Font(name=FONT_NAME, size=10, bold=True, color="1F4E78")
-WARN_RED_FILL = PatternFill("solid", fgColor="F8CBAD")
-
-THIN_SIDE = Side(style="thin", color="BFBFBF")
-THIN_BORDER = Border(left=THIN_SIDE, right=THIN_SIDE, top=THIN_SIDE, bottom=THIN_SIDE)
-
-ALIGN_HEADER = Alignment(horizontal="center", vertical="center", wrap_text=True)
-ALIGN_LEFT = Alignment(horizontal="left", vertical="top", wrap_text=True)
-ALIGN_CENTER = Alignment(horizontal="center", vertical="top", wrap_text=True)
-ALIGN_CENTER_MID = Alignment(horizontal="center", vertical="center", wrap_text=True)
-ALIGN_LEFT_MID = Alignment(horizontal="left", vertical="center", wrap_text=True)
-
-# ============================================================
-# DATA DEFAULT SIKLUS 2 (3 TOOLS E2E MOBILE)
-# ============================================================
-DEFAULT_INFO_PROYEK = [
-    ("Nama Sistem / Aplikasi", "TiramSehat: Aplikasi Mobile Berbasis Machine Learning untuk Deteksi Dini Kontaminasi Baglog Jamur Tiram (Studi Kasus: BUMDes Margomulyo)"),
-    ("Versi / Build yang Diuji", "v1.0.0-final (Release Candidate / Milestone Final — Commit 2472c88)"),
-    ("Siklus Pengujian", "Siklus 2 (Final E2E Mobile — Appium, Flutter integration_test & Espresso)"),
-    ("Lingkungan Uji (Environment)", "Flutter 3.x (Dart >= 3.13.1), Android Physical Device Samsung SM-A245F (RR8W5061CBZ, Android 16 / API 36), FastAPI + Neon PostgreSQL, Espresso, Appium UiAutomator2, Flutter integration_test"),
-    ("Referensi Dokumen Kebutuhan", "Repositori Tiram-Sehat-APP (branch dev/main), Spesifikasi Fitur Transaksi Multi-Buyer & Multi-Role, Laporan Akhir PBL"),
-    ("Periode Pengujian", "08/12/2026 – 14/12/2026"),
-    ("Test Lead / QA Lead", "Ilham Dharma Atmaja - QA Planner"),
-    ("Tim Penguji", "Tim Sam Logos"),
-    ("Kriteria Masuk (Entry Criteria)", "APK debug final (entrypoint lib/main.dart) terpasang di perangkat fisik Samsung SM-A245F; Backend FastAPI & adb reverse tcp:8000 aktif; Appium Server v3.9.1 aktif."),
-    ("Kriteria Keluar (Exit Criteria)", "100% Test Scenario & Test Case E2E Mobile pada 3 tools (Appium, Flutter integration_test, Espresso) lulus (Pass Rate = 100%, 0 Fail, 0 Blocked)."),
-    ("Disusun oleh", "Achmad Nabil Afgareza, Amin Aziz Sudjud, Aryan Zuda Firdaus, Fazel Priyono, Ilham Dharma Atmaja"),
-    ("Disetujui oleh", "Dika Rizky Yunianto, S.Kom., M.Kom."),
-]
-
-MASTER_DATA = {
-    "Status Eksekusi": ["Pass", "Fail", "Blocked", "Not Run"],
-    "Prioritas": ["Tinggi", "Sedang", "Rendah"],
-    "Severity": ["Critical", "Major", "Minor", "Trivial"],
-    "Tipe Pengujian": ["Fungsional", "UI/UX", "Integrasi", "Regresi", "Keamanan", "Performa", "Usability", "Kompatibilitas", "UAT"],
-    "Tipe Kasus": ["Positif", "Negatif"],
-    "Teknik Desain": ["Equivalence Partitioning", "Boundary Value Analysis", "Decision Table", "State Transition", "Use Case", "Error Guessing", "Exploratory"],
-    "Daftar Modul": [
-        "Autentikasi & Onboarding",
-        "Beranda & Kelola Kumbung",
-        "Pemindaian Jamur (Scan Kamera)",
-        "Transaksi (Panen & Penjualan)",
-        "Riwayat & Inspeksi Manual",
-        "Evaluasi & Laporan Produksi",
-        "Navigasi, Profil & Native Startup",
-    ],
-    "Tool Pengujian": [
-        "Appium",
-        "Flutter integration_test",
-        "Espresso",
-    ],
+STATUS_STYLES = {
+    "PASS": (PatternFill("solid", fgColor="DDEBDC"), Font(color=GREEN, bold=True)),
+    "FAIL": (PatternFill("solid", fgColor="F8DADA"), Font(color="C62828", bold=True)),
+    "BLOCKED": (PatternFill("solid", fgColor="FCEBCB"), Font(color="B45309", bold=True)),
+    "NOT RUN": (PatternFill("solid", fgColor="EEEEEE"), Font(color="616161", bold=True)),
 }
 
-DEFAULT_SCENARIOS = [
-    ("TS-001", "Autentikasi & Onboarding", "REQ-AUTH-01",
-     "Alur Onboarding dan navigasi menuju halaman Login",
-     "Pengguna baru membuka aplikasi TiramSehat dan melewati layar Onboarding ('Lewati') hingga halaman Login tampil.",
-     "UI/UX", "Sedang", "Layar Onboarding tampil proporsional dan tombol Lewati langsung mengarahkan ke halaman Login."),
-    ("TS-002", "Autentikasi & Onboarding", "REQ-AUTH-02",
-     "Autentikasi masuk Pengelola & Petani serta validasi login gagal",
-     "Pengelola masuk dengan akun valid (081100001111 / 123456), Petani masuk dengan akun valid (081234567899 / 123456), serta sistem menolak PIN salah.",
-     "Fungsional", "Tinggi", "Autentikasi multi-role berjalan lancar dengan validasi penolakan PIN salah serta input IME yang stabil."),
-    ("TS-003", "Beranda & Kelola Kumbung", "REQ-HOME-01",
-     "Tampilan Beranda & manajemen kumbung (Kelola dan Pilih Kumbung)",
-     "Beranda menampilkan header Pengelola Utama & Estimasi Pendapatan Panen; Pengelola membuka switcher Kumbung, menambah kumbung baru, dan membuka dialog Edit Kumbung.",
-     "Fungsional", "Tinggi", "Switcher dropdown kumbung, tambah kumbung baru, dan dialog edit berfungsi penuh dan sinkron ke database."),
-    ("TS-004", "Pemindaian Jamur (Scan Kamera)", "REQ-SCAN-01",
-     "Antarmuka kamera Scan, izin kamera, panduan jarak, Makro & Galeri",
-     "Halaman Scan membuka pratinjau kamera dengan indikator Jarak Optimal, tombol Makro, tombol Galeri, lalu kembali ke layar utama tanpa keluar aplikasi.",
-     "Fungsional", "Tinggi", "Pratinjau kamera, indikator jarak 15–30 cm, kontrol Makro/Galeri, serta navigasi kembali berjalan stabil."),
-    ("TS-005", "Transaksi (Panen & Penjualan)", "REQ-TRX-01",
-     "Alur pencatatan Transaksi (Catat Panen, Penjualan & Riwayat Kas)",
-     "Pengelola mencatat hasil panen (12,5 Kg), mencatat penjualan (10 Kg), lalu memverifikasi ringkasan TOTAL PANEN serta Catatan Riwayat Petik & Kas tanpa overflow 360px.",
-     "Fungsional", "Tinggi", "Alur lengkap Catat Panen -> Penjualan -> Riwayat & Kas tersinkronisasi dan bebas overflow pada layar 360px."),
-    ("TS-006", "Transaksi (Panen & Penjualan)", "REQ-TRX-02",
-     "Pembatasan Mode Lihat Saja pada Transaksi & Laporan bagi Petani",
-     "Akun Petani (081234567899) hanya melihat banner Mode Lihat Saja pada tab Transaksi dan Laporan tanpa akses input/ubah/hapus.",
-     "Keamanan", "Tinggi", "Hak akses Petani terkunci pada Mode Lihat Saja di tab Transaksi maupun Laporan."),
-    ("TS-007", "Riwayat & Inspeksi Manual", "REQ-HIST-01",
-     "Tampilan Riwayat Deteksi Baglog & formulir Inspeksi Manual Baglog",
-     "Pengguna membuka tab Riwayat Deteksi Baglog dan mengakses halaman formulir Inspeksi Manual Baglog hingga tombol Simpan Inspeksi Manual tampil.",
-     "Fungsional", "Tinggi", "Daftar Riwayat Deteksi Baglog dan formulir Inspeksi Manual dapat diakses penuh tanpa kendala."),
-    ("TS-008", "Evaluasi & Laporan Produksi", "REQ-REP-01",
-     "Filter periode Evaluasi & Laporan serta modal Ekspor Laporan Resmi (PDF)",
-     "Pengelola berpindah tab periode (Minggu Ini, Bulan Ini, Tahun Ini) dan membuka modal Ekspor Laporan Resmi (PDF).",
-     "Fungsional", "Tinggi", "Perpindahan periode Mingguan/Bulanan/Tahunan dan modal ekspor PDF resmi berjalan normal."),
-    ("TS-009", "Navigasi, Profil & Native Startup", "REQ-NAV-01",
-     "Profil, Kelola Akun Petani, Logout, Navigasi 5 Tab & Native Launch",
-     "Pengelola mengelola akun Petani dan Logout; navigasi 5 tab berjalan tanpa RenderFlex overflow; MainActivity meluncur stabil di Android.",
-     "Kompatibilitas", "Tinggi", "Manajemen akun Petani, Logout, navigasi 5 tab, dan peluncuran native Android lulus 100% tanpa crash/ANR."),
+# ============================================================
+# DATA DEFAULT (hasil run terakhir yang terverifikasi)
+# ============================================================
+META = {
+    "app": "TiramSehat — Deteksi Dini Kontaminasi Baglog Jamur Tiram",
+    "build": "v1.0.0-final (APK debug, entrypoint lib/main.dart)",
+    "device": "Samsung SM-A245F (RR8W5061CBZ) — Android 16 / API 36",
+    "backend": "FastAPI lokal (http://127.0.0.1:8000 via adb reverse) + Neon PostgreSQL",
+    "executed_at": "2026-12-14 00:36",
+}
+
+TOOLS: dict[str, dict[str, Any]] = {
+    "Appium": {
+        "jenis": "E2E Black-box (UI Automation dari luar aplikasi)",
+        "tujuan": "Mensimulasikan interaksi pengguna nyata (tap, ketik, scroll) pada APK yang terpasang di HP fisik untuk memverifikasi alur bisnis utama dari sisi pengguna.",
+        "file": "tests_appium/test_tiramsehat_e2e.py",
+        "perintah": "appium --port 4723  lalu  pytest tests_appium/test_tiramsehat_e2e.py -v",
+        "framework": "Python pytest + Appium-Python-Client, Appium Server v3.9.1, driver UiAutomator2",
+        "akun": "Pengelola 081100001111 / PIN 123456 • Petani 081234567899 / PIN 123456",
+        "total_durasi": 242,
+    },
+    "Flutter integration_test": {
+        "jenis": "E2E White-box (berjalan di dalam proses aplikasi Flutter)",
+        "tujuan": "Menjalankan satu user journey lengkap langsung di dalam aplikasi, memverifikasi widget per layar, serta mendeteksi error rendering (RenderFlex overflow) dan exception framework.",
+        "file": "integration_test/app_e2e_test.dart",
+        "perintah": "flutter test integration_test/app_e2e_test.dart -d RR8W5061CBZ",
+        "framework": "flutter_test + integration_test (IntegrationTestWidgetsFlutterBinding)",
+        "akun": "Pengelola 081100001111 / PIN 999999 (negatif) & 123456 (positif)",
+        "total_durasi": 44,
+    },
+    "Espresso": {
+        "jenis": "Smoke Test Native Android (Instrumentation Test)",
+        "tujuan": "Memastikan MainActivity Android dan container FlutterView dapat diluncurkan dan tampil di perangkat tanpa crash/ANR saat startup.",
+        "file": "android/app/src/androidTest/java/com/example/tiram_sehat/NativeEspressoSmokeTest.java",
+        "perintah": "cd android  lalu  .\\gradlew.bat app:connectedDebugAndroidTest",
+        "framework": "AndroidX Test + Espresso (AndroidJUnit4, ActivityTestRule)",
+        "akun": "- (tidak memerlukan login)",
+        "total_durasi": 175,
+    },
+    "Flutter Unit & Widget": {
+        "jenis": "Unit & Widget Test Flutter (tanpa perangkat fisik)",
+        "tujuan": "Memverifikasi logika bisnis, state controller, parsing lokasi baglog, dual-gate TFLite, dan rendering widget layar secara cepat dan terisolasi.",
+        "file": "test/*_test.dart (24 file suite, 117 test)",
+        "perintah": "flutter test",
+        "framework": "flutter_test + flutter_riverpod (ProviderContainer / testWidgets)",
+        "akun": "Data mock / stub lokal (tidak membutuhkan backend aktif)",
+        "total_durasi": 11.0,
+    },
+    "Backend Pytest": {
+        "jenis": "API Contract, Business Logic & ML Inference Test (Backend)",
+        "tujuan": "Memverifikasi endpoint FastAPI, otorisasi multi-role, kalkulasi transaksi & batas stok, migrasi scan, serta akurasi dual-gate TFLite pada sisi server.",
+        "file": "backend/tests/test_*.py (7 file suite, 65 test)",
+        "perintah": "cd backend  lalu  .\\.venv\\Scripts\\python.exe -m pytest tests -v",
+        "framework": "Python pytest + FastAPI TestClient / unittest",
+        "akun": "Fixture user/admin/petani & sampel citra sintetis dalam suite test",
+        "total_durasi": 15.1,
+    },
+}
+
+# Kolom detail: id, fungsi, modul, langkah, data, expected, actual, status, durasi, catatan
+APPIUM_CASES = [
+    {"id": "APP-01", "fungsi": "test_tc01_onboarding", "modul": "Onboarding",
+     "langkah": "1. Buka aplikasi\n2. Pastikan teks 'TiramSehat' tampil\n3. Ketuk 'Lewati'",
+     "data": "-",
+     "expected": "Halaman Login ('Selamat Datang,') tampil",
+     "actual": "Onboarding tampil dan 'Lewati' membuka halaman Login"},
+    {"id": "APP-02", "fungsi": "test_tc02_login_pengelola", "modul": "Login Pengelola",
+     "langkah": "1. Pilih peran 'Pengelola'\n2. Isi Nomor HP, pindah ke PIN (IME next)\n3. Isi PIN lalu submit (IME done)",
+     "data": "081100001111 / 123456",
+     "expected": "Masuk ke halaman Beranda",
+     "actual": "Login berhasil, Beranda tampil"},
+    {"id": "APP-03", "fungsi": "test_tc03_beranda_dan_kelola_kumbung", "modul": "Beranda & Kelola Kumbung",
+     "langkah": "1. Cek 'Selamat Datang, Pengelola Utama' & 'Estimasi Pendapatan Panen'\n2. Buka dropdown kumbung -> 'Tambah Kumbung Baru' -> isi -> Simpan\n3. Buka lagi -> 'Edit Kumbung' -> Batal",
+     "data": "Nama: Kumbung Uji Uxxxx, Kode: Uxxxx (unik per run)",
+     "expected": "Kumbung baru tersimpan & dialog Edit Kumbung dapat dibuka",
+     "actual": "Kumbung tersimpan ke database, dialog Edit tampil"},
+    {"id": "APP-04", "fungsi": "test_tc04_transaksi", "modul": "Transaksi (Panen & Penjualan)",
+     "langkah": "1. Buka tab 'Transaksi'\n2. Catat Panen 12.5 Kg -> 'Simpan Hasil Panen'\n3. Penjualan 10 Kg -> 'Catat Penjualan'\n4. Buka 'Riwayat & Kas', cek 'TOTAL PANEN' & 'Catatan Riwayat Petik & Kas'",
+     "data": "Panen 12.5 Kg, Jual 10 Kg",
+     "expected": "Panen & penjualan tersimpan dan muncul di Riwayat & Kas",
+     "actual": "Transaksi tersimpan, ringkasan & riwayat tampil"},
+    {"id": "APP-05", "fungsi": "test_tc05_laporan", "modul": "Evaluasi & Laporan",
+     "langkah": "1. Buka tab 'Laporan'\n2. Pilih 'Bulan Ini', 'Tahun Ini', 'Minggu Ini'\n3. Ketuk 'Unduh Rekap Laporan Resmi (PDF)' -> Batal",
+     "data": "Periode: Minggu/Bulan/Tahun Ini",
+     "expected": "Filter periode berfungsi & modal 'Ekspor Laporan Resmi (PDF)' tampil",
+     "actual": "Filter berpindah normal, modal PDF tampil"},
+    {"id": "APP-06", "fungsi": "test_tc06_riwayat_dan_inspeksi_manual", "modul": "Riwayat & Inspeksi Manual",
+     "langkah": "1. Buka tab 'Riwayat' -> cek 'Riwayat Deteksi Baglog'\n2. Ketuk 'Inspeksi Manual Baglog'\n3. Cek tombol 'Simpan Inspeksi Manual' lalu kembali",
+     "data": "-",
+     "expected": "Halaman Riwayat & formulir Inspeksi Manual tampil",
+     "actual": "Riwayat dan formulir Inspeksi Manual tampil"},
+    {"id": "APP-07", "fungsi": "test_tc06b_scan_kamera", "modul": "Scan Kamera",
+     "langkah": "1. Ketuk 'Scan'\n2. Izinkan kamera bila diminta\n3. Cek 'Jarak Optimal', 'Makro', 'Galeri'\n4. Ketuk panah kembali",
+     "data": "-",
+     "expected": "Pratinjau kamera & kontrol tampil, kembali ke layar utama tanpa keluar aplikasi",
+     "actual": "Kamera & kontrol tampil, kembali ke layar utama"},
+    {"id": "APP-08", "fungsi": "test_tc07_profil_dan_kelola_petani", "modul": "Profil & Kelola Petani",
+     "langkah": "1. Buka 'Profil' -> 'Kelola Akun Petani'\n2. 'Tambah Petani' -> isi nama, HP, PIN -> Simpan\n3. Kembali -> 'Keluar (Logout)' -> 'Keluar'",
+     "data": "Petani Uji E2E / 081999xxxx / 123456",
+     "expected": "Petani baru muncul di daftar & Logout kembali ke Login",
+     "actual": "Petani tersimpan, Logout berhasil"},
+    {"id": "APP-09", "fungsi": "test_tc08_role_petani_hanya_lihat", "modul": "Role Petani (Mode Lihat Saja)",
+     "langkah": "1. Pilih peran 'Petani' & login\n2. Buka 'Transaksi' -> cek 'Mode Lihat Saja'\n3. Buka 'Laporan' -> cek 'Mode Lihat Saja'\n4. Logout",
+     "data": "081234567899 / 123456",
+     "expected": "Petani hanya bisa melihat (Mode Lihat Saja) di Transaksi & Laporan",
+     "actual": "Banner Mode Lihat Saja tampil di kedua tab, Logout berhasil"},
 ]
-DEFAULT_SCENARIOS = [
-    ("TS-001", "Autentikasi & Onboarding", "REQ-AUTH-01",
-     "Alur Onboarding dan navigasi menuju halaman Login",
-     "Pengguna baru membuka aplikasi TiramSehat dan melewati layar Onboarding ('Lewati') hingga halaman Login tampil.",
-     "UI/UX", "Sedang", "Layar Onboarding tampil proporsional dan tombol Lewati langsung mengarahkan ke halaman Login."),
-    ("TS-002", "Autentikasi & Onboarding", "REQ-AUTH-02",
-     "Autentikasi masuk Pengelola & Petani serta validasi login gagal",
-     "Pengelola masuk dengan akun valid (081100001111 / 123456), Petani masuk dengan akun valid (081234567899 / 123456), serta sistem menolak PIN salah.",
-     "Fungsional", "Tinggi", "Autentikasi multi-role berjalan lancar dengan validasi penolakan PIN salah serta input IME yang stabil."),
-    ("TS-003", "Beranda & Kelola Kumbung", "REQ-HOME-01",
-     "Tampilan Beranda & manajemen kumbung (Kelola dan Pilih Kumbung)",
-     "Beranda menampilkan header Pengelola Utama & Estimasi Pendapatan Panen; Pengelola membuka switcher Kumbung, menambah kumbung baru, dan membuka dialog Edit Kumbung.",
-     "Fungsional", "Tinggi", "Switcher dropdown kumbung, tambah kumbung baru, dan dialog edit berfungsi penuh dan sinkron ke database."),
-    ("TS-004", "Pemindaian Jamur (Scan Kamera)", "REQ-SCAN-01",
-     "Antarmuka kamera Scan, izin kamera, panduan jarak, Makro & Galeri",
-     "Halaman Scan membuka pratinjau kamera dengan indikator Jarak Optimal, tombol Makro, tombol Galeri, lalu kembali ke layar utama tanpa keluar aplikasi.",
-     "Fungsional", "Tinggi", "Pratinjau kamera, indikator jarak 15–30 cm, kontrol Makro/Galeri, serta navigasi kembali berjalan stabil."),
-    ("TS-005", "Transaksi (Panen & Penjualan)", "REQ-TRX-01",
-     "Alur pencatatan Transaksi (Catat Panen, Penjualan & Riwayat Kas)",
-     "Pengelola mencatat hasil panen (12,5 Kg), mencatat penjualan (10 Kg), lalu memverifikasi ringkasan TOTAL PANEN serta Catatan Riwayat Petik & Kas tanpa overflow 360px.",
-     "Fungsional", "Tinggi", "Alur lengkap Catat Panen -> Penjualan -> Riwayat & Kas tersinkronisasi dan bebas overflow pada layar 360px."),
-    ("TS-006", "Transaksi (Panen & Penjualan)", "REQ-TRX-02",
-     "Pembatasan Mode Lihat Saja pada Transaksi & Laporan bagi Petani",
-     "Akun Petani (081234567899) hanya melihat banner Mode Lihat Saja pada tab Transaksi dan Laporan tanpa akses input/ubah/hapus.",
-     "Keamanan", "Tinggi", "Hak akses Petani terkunci pada Mode Lihat Saja di tab Transaksi maupun Laporan."),
-    ("TS-007", "Riwayat & Inspeksi Manual", "REQ-HIST-01",
-     "Tampilan Riwayat Deteksi Baglog & formulir Inspeksi Manual Baglog",
-     "Pengguna membuka tab Riwayat Deteksi Baglog dan mengakses halaman formulir Inspeksi Manual Baglog hingga tombol Simpan Inspeksi Manual tampil.",
-     "Fungsional", "Tinggi", "Daftar Riwayat Deteksi Baglog dan formulir Inspeksi Manual dapat diakses penuh tanpa kendala."),
-    ("TS-008", "Evaluasi & Laporan Produksi", "REQ-REP-01",
-     "Filter periode Evaluasi & Laporan serta modal Ekspor Laporan Resmi (PDF)",
-     "Pengelola berpindah tab periode (Minggu Ini, Bulan Ini, Tahun Ini) dan membuka modal Ekspor Laporan Resmi (PDF).",
-     "Fungsional", "Tinggi", "Perpindahan periode Mingguan/Bulanan/Tahunan dan modal ekspor PDF resmi berjalan normal."),
-    ("TS-009", "Navigasi, Profil & Native Startup", "REQ-NAV-01",
-     "Profil, Kelola Akun Petani, Logout, Navigasi 5 Tab & Native Launch",
-     "Pengelola mengelola akun Petani dan Logout; navigasi 5 tab berjalan tanpa RenderFlex overflow; MainActivity meluncur stabil di Android.",
-     "Kompatibilitas", "Tinggi", "Manajemen akun Petani, Logout, navigasi 5 tab, dan peluncuran native Android lulus 100% tanpa crash/ANR."),
+
+# Satu testWidgets berisi beberapa checkpoint (expect) berurutan
+FLUTTER_CASES = [
+    {"id": "FLT-01.1", "fungsi": "Onboarding", "modul": "Onboarding",
+     "langkah": "Jalankan app.main() -> cek teks 'TiramSehat' & 'Lewati' -> tap 'Lewati'",
+     "data": "-", "expected": "Onboarding tampil lalu pindah ke pilihan peran",
+     "actual": "Sesuai"},
+    {"id": "FLT-01.2", "fungsi": "Login negatif", "modul": "Login Pengelola",
+     "langkah": "Pilih 'Pengelola' -> isi PIN salah -> tap 'Masuk ke Kumbung'",
+     "data": "081100001111 / 999999", "expected": "Tetap di halaman Login (ditolak)",
+     "actual": "Sesuai, login ditolak"},
+    {"id": "FLT-01.3", "fungsi": "Login positif", "modul": "Login Pengelola",
+     "langkah": "Ganti PIN benar -> tap 'Masuk ke Kumbung'",
+     "data": "081100001111 / 123456", "expected": "Masuk ke Beranda (≤ 20 detik)",
+     "actual": "Sesuai"},
+    {"id": "FLT-01.4", "fungsi": "Beranda & navigasi", "modul": "Beranda",
+     "langkah": "Cek menu 'Transaksi', 'Laporan', 'Riwayat' di BottomNav",
+     "data": "-", "expected": "Ketiga menu tampil",
+     "actual": "Sesuai"},
+    {"id": "FLT-01.5", "fungsi": "Transaksi", "modul": "Transaksi (Panen & Penjualan)",
+     "langkah": "Cek tab Catat Panen/Penjualan/Riwayat & Kas -> isi panen 12.5 Kg -> simpan -> isi jual 10 Kg -> simpan -> buka Riwayat & Kas",
+     "data": "Panen 12.5 Kg, Jual 10 Kg", "expected": "'Catatan Riwayat Petik & Kas' tampil, tanpa RenderFlex overflow di layar 360px",
+     "actual": "Sesuai, 0 overflow"},
+    {"id": "FLT-01.6", "fungsi": "Laporan", "modul": "Evaluasi & Laporan",
+     "langkah": "Buka 'Laporan' -> pilih Bulan/Tahun/Minggu Ini -> tap 'Unduh Rekap Laporan Resmi (PDF)'",
+     "data": "-", "expected": "'Evaluasi & Laporan' tampil & modal PDF terbuka",
+     "actual": "Sesuai"},
+    {"id": "FLT-01.7", "fungsi": "Riwayat", "modul": "Riwayat Deteksi Baglog",
+     "langkah": "Buka tab 'Riwayat'",
+     "data": "-", "expected": "'Riwayat Deteksi Baglog' tampil",
+     "actual": "Sesuai"},
+    {"id": "FLT-01.8", "fungsi": "Logout", "modul": "Profil",
+     "langkah": "Tap ikon profil -> 'Keluar (Logout)' -> 'Keluar'",
+     "data": "-", "expected": "Kembali ke halaman Login",
+     "actual": "Sesuai"},
+    {"id": "FLT-01.9", "fungsi": "Teardown", "modul": "Stabilitas Aplikasi",
+     "langkah": "Lepas SemanticsHandle di blok finally",
+     "data": "-", "expected": "Tidak ada exception framework saat test berakhir",
+     "actual": "Sesuai"},
+]
+
+ESPRESSO_CASES = [
+    {"id": "ESP-01", "fungsi": "mainActivity_launchesAndDisplaysFlutterContent", "modul": "Native Android Startup",
+     "langkah": "1. Luncurkan MainActivity via ActivityTestRule\n2. Tunggu 2 detik render frame awal\n3. Cek android.R.id.content isDisplayed()",
+     "data": "-", "expected": "Root view tampil, aplikasi tidak crash/ANR",
+     "actual": "Root view tampil, tanpa crash/ANR"},
+]
+
+FLUTTER_UNIT_CASES = [
+    {"id": "UT-01", "fungsi": "active_kumbung_test.dart", "modul": "Kumbung Aktif",
+     "langkah": "Verifikasi pemilihan, perubahan, dan sinkronisasi state kumbung aktif (3 skenario)",
+     "data": "Mock daftar kumbung", "expected": "3/3 test lulus", "actual": "3/3 PASS"},
+    {"id": "UT-02", "fungsi": "api_client_test.dart", "modul": "Network / API Client",
+     "langkah": "Verifikasi header token, parsing respons JSON, timeout, dan penanganan error HTTP (5 skenario)",
+     "data": "Mock HTTP client", "expected": "5/5 test lulus", "actual": "5/5 PASS"},
+    {"id": "UT-03", "fungsi": "app_env_test.dart", "modul": "Konfigurasi Environment",
+     "langkah": "Verifikasi pemuatan base URL & variabel environment aplikasi (4 skenario)",
+     "data": "Mock .env config", "expected": "4/4 test lulus", "actual": "4/4 PASS"},
+    {"id": "UT-04", "fungsi": "baglog_location_test.dart", "modul": "Lokasi Rak Baglog",
+     "langkah": "Verifikasi format kode lokasi <rak>-<baris>-<kolom> (misal 2-A-4) tanpa awalan kumbung (4 skenario)",
+     "data": "Lokasi rak/baris/kolom", "expected": "4/4 test lulus", "actual": "4/4 PASS"},
+    {"id": "UT-05", "fungsi": "farmer_cap_icon_test.dart", "modul": "Komponen Ikon Petani",
+     "langkah": "Verifikasi render custom painter ikon topi petani (2 skenario)",
+     "data": "Widget test", "expected": "2/2 test lulus", "actual": "2/2 PASS"},
+    {"id": "UT-06", "fungsi": "feature_tour_test.dart", "modul": "Feature Tour / Walkthrough",
+     "langkah": "Verifikasi urutan langkah tour, penyimpanan status selesai per role, dan replay tour (11 skenario)",
+     "data": "Role Pengelola & Petani", "expected": "11/11 test lulus", "actual": "11/11 PASS"},
+    {"id": "UT-07", "fungsi": "harvest_report_integration_test.dart", "modul": "Integrasi Transaksi & Laporan",
+     "langkah": "Verifikasi keterkaitan pencatatan panen/penjualan terhadap kalkulasi metrik laporan (4 skenario)",
+     "data": "Data transaksi simulasi", "expected": "4/4 test lulus", "actual": "4/4 PASS"},
+    {"id": "UT-08", "fungsi": "harvest_screen_test.dart", "modul": "Transaksi (Panen & Penjualan)",
+     "langkah": "Verifikasi tampilan tab Catat Panen, Penjualan, Riwayat & Kas serta mode Petani (3 skenario)",
+     "data": "Widget test Transaksi", "expected": "3/3 test lulus", "actual": "3/3 PASS"},
+    {"id": "UT-09", "fungsi": "history_controller_test.dart", "modul": "Controller Riwayat Deteksi",
+     "langkah": "Verifikasi pemisahan status Perlu Tindakan, Harus Dibuang, Sehat, & Selesai Diobati (8 skenario)",
+     "data": "Daftar scan sehat & mold", "expected": "8/8 test lulus", "actual": "8/8 PASS"},
+    {"id": "UT-10", "fungsi": "history_screen_test.dart", "modul": "Layar Riwayat Deteksi",
+     "langkah": "Verifikasi chip filter kategori, pencarian lokasi, dan kartu riwayat tanpa fitur arsip (4 skenario)",
+     "data": "Widget test Riwayat", "expected": "4/4 test lulus", "actual": "4/4 PASS"},
+    {"id": "UT-11", "fungsi": "home_baglog_cycle_test.dart", "modul": "Beranda & Siklus Baglog",
+     "langkah": "Verifikasi kalkulasi persentase kesehatan & estimasi panen pada siklus baglog (8 skenario)",
+     "data": "Data siklus baglog", "expected": "8/8 test lulus", "actual": "8/8 PASS"},
+    {"id": "UT-12", "fungsi": "login_screen_test.dart", "modul": "Layar Login",
+     "langkah": "Verifikasi pemilih role, validasi input kosong/PIN pendek, dialog Lupa PIN, & submit (8 skenario)",
+     "data": "Input valid & negatif", "expected": "8/8 test lulus", "actual": "8/8 PASS"},
+    {"id": "UT-13", "fungsi": "manage_farmers_dropdown_test.dart", "modul": "Kelola Akun Petani",
+     "langkah": "Verifikasi pilihan penugasan kumbung pada formulir Kelola Akun Petani (2 skenario)",
+     "data": "Daftar kumbung Pengelola", "expected": "2/2 test lulus", "actual": "2/2 PASS"},
+    {"id": "UT-14", "fungsi": "on_device_classifier_test.dart", "modul": "Classifier ML On-Device",
+     "langkah": "Verifikasi alur layanan klasifikasi citra on-device & fallback hasil (2 skenario)",
+     "data": "Stub model TFLite", "expected": "2/2 test lulus", "actual": "2/2 PASS"},
+    {"id": "UT-15", "fungsi": "onboarding_screen_test.dart", "modul": "Layar Onboarding",
+     "langkah": "Verifikasi 3 slide onboarding (Pindai, Solusi, Panen), tombol Lanjut & Lewati (6 skenario)",
+     "data": "Widget test Onboarding", "expected": "6/6 test lulus", "actual": "6/6 PASS"},
+    {"id": "UT-16", "fungsi": "report_screen_test.dart", "modul": "Layar Evaluasi & Laporan",
+     "langkah": "Verifikasi filter periode, kartu metrik, dan tampilan Mode Lihat Saja Petani (4 skenario)",
+     "data": "Widget test Laporan", "expected": "4/4 test lulus", "actual": "4/4 PASS"},
+    {"id": "UT-17", "fungsi": "role_kumbung_test.dart", "modul": "Multi-Role & Switcher Kumbung",
+     "langkah": "Verifikasi perbedaan hak akses Pengelola vs Petani serta perpindahan kumbung (10 skenario)",
+     "data": "Session Pengelola & Petani", "expected": "10/10 test lulus", "actual": "10/10 PASS"},
+    {"id": "UT-18", "fungsi": "scan_api_service_test.dart", "modul": "Layanan API Scan",
+     "langkah": "Verifikasi pengiriman payload hasil scan & unggah foto ke endpoint backend (1 skenario)",
+     "data": "Mock API Scan", "expected": "1/1 test lulus", "actual": "1/1 PASS"},
+    {"id": "UT-19", "fungsi": "scan_classifier_test.dart", "modul": "Klasifikasi & Label Scan",
+     "langkah": "Verifikasi pemetaan label Healthy, Green Mold, Black Mold & skor confidence (3 skenario)",
+     "data": "Probabilitas kelas ML", "expected": "3/3 test lulus", "actual": "3/3 PASS"},
+    {"id": "UT-20", "fungsi": "scan_result_sheet_test.dart", "modul": "Sheet Hasil Diagnosa",
+     "langkah": "Verifikasi tampilan hasil diagnosa, SOP mitigasi, dan form simpan lokasi baglog (3 skenario)",
+     "data": "Hasil scan sehat & mold", "expected": "3/3 test lulus", "actual": "3/3 PASS"},
+    {"id": "UT-21", "fungsi": "scan_screen_test.dart", "modul": "Layar Scan Kamera",
+     "langkah": "Verifikasi fase viewfinder, analyzing, dan result pada layar Scan (4 skenario)",
+     "data": "Mock kamera", "expected": "4/4 test lulus", "actual": "4/4 PASS"},
+    {"id": "UT-22", "fungsi": "startup_splash_overlay_test.dart", "modul": "Splash Startup",
+     "langkah": "Verifikasi animasi & transisi overlay splash awal aplikasi (1 skenario)",
+     "data": "Widget test Startup", "expected": "1/1 test lulus", "actual": "1/1 PASS"},
+    {"id": "UT-23", "fungsi": "unified_tflite_dual_gate_test.dart", "modul": "Logika TFLite Dual-Gate",
+     "langkah": "Verifikasi color guard, grain guard, dan ambang dual-gate penolakan non-baglog (12 skenario)",
+     "data": "Vektor probabilitas & warna", "expected": "12/12 test lulus", "actual": "12/12 PASS"},
+    {"id": "UT-24", "fungsi": "widget_test.dart", "modul": "Smoke Test Widget Utama",
+     "langkah": "Verifikasi inisialisasi root widget TiramSehatApp berjalan tanpa error (3 skenario)",
+     "data": "Root app widget", "expected": "3/3 test lulus", "actual": "3/3 PASS"},
+]
+
+BACKEND_PYTEST_CASES = [
+    {"id": "BE-01", "fungsi": "test_admin_dashboard.py", "modul": "Admin Dashboard & CSRF",
+     "langkah": "Verifikasi autentikasi admin bearer/cookie, proteksi CSRF mutasi, & endpoint dashboard admin (22 test)",
+     "data": "Token admin/petani/officer", "expected": "22/22 test lulus", "actual": "22/22 PASS"},
+    {"id": "BE-02", "fungsi": "test_auth_deps.py", "modul": "Autentikasi & Otorisasi (RBAC)",
+     "langkah": "Verifikasi dependensi JWT, validasi PIN, dan penolakan akses lintas peran (6 test)",
+     "data": "Kredensial valid & invalid", "expected": "6/6 test lulus", "actual": "6/6 PASS"},
+    {"id": "BE-03", "fungsi": "test_harvests.py", "modul": "API Transaksi & Multi-Buyer",
+     "langkah": "Verifikasi Catat Panen, Penjualan multi-buyer, validasi batas stok, & ubah/hapus transaksi (4 test)",
+     "data": "Payload panen & penjualan", "expected": "4/4 test lulus", "actual": "4/4 PASS"},
+    {"id": "BE-04", "fungsi": "test_home_cycle.py", "modul": "API Ringkasan & Siklus Baglog",
+     "langkah": "Verifikasi ringkasan pendapatan kumbung, pembaruan siklus baglog, & perhitungan persentase (7 test)",
+     "data": "Data siklus & transaksi", "expected": "7/7 test lulus", "actual": "7/7 PASS"},
+    {"id": "BE-05", "fungsi": "test_role_kumbung.py", "modul": "API Kelola Kumbung & Petani",
+     "langkah": "Verifikasi CRUD kumbung, penugasan petani ke kumbung, dan isolasi akses antar peran (6 test)",
+     "data": "Pengelola, Petani, Kumbung", "expected": "6/6 test lulus", "actual": "6/6 PASS"},
+    {"id": "BE-06", "fungsi": "test_scans_migration.py", "modul": "API Scan & Migrasi Skema",
+     "langkah": "Verifikasi penyimpanan hasil scan, migrasi kolom database, & pembaruan status penanganan (8 test)",
+     "data": "Payload scan & status", "expected": "8/8 test lulus", "actual": "8/8 PASS"},
+    {"id": "BE-07", "fungsi": "test_tflite_inference.py", "modul": "Inferensi TFLite & Dual-Gate",
+     "langkah": "Verifikasi penolakan non-gambar, color guard, grain guard, & klasifikasi dual-gate v8 (12 test)",
+     "data": "Sampel citra & skor gate", "expected": "12/12 test lulus", "actual": "12/12 PASS"},
+]
+
+BUGS = [
+    {"id": "BUG-01", "date": "2026-12-08", "feature": "AppHeader (semua layar utama)", "severity": "Minor",
+     "tool": "Flutter integration_test",
+     "summary": "RenderFlex bottom overflow 5.0px pada AppHeader di layar sempit",
+     "fix": "Penyesuaian tinggi & padding AppHeader", "status": "Fixed"},
+    {"id": "BUG-02", "date": "2026-12-13", "feature": "Transaksi (harvest_screen.dart)", "severity": "Minor",
+     "tool": "Flutter integration_test",
+     "summary": "RenderFlex right overflow 1.9px (Stok Panen Siap Jual) & 26px (angka TOTAL PANEN/TOTAL PENJUALAN) di layar 360px",
+     "fix": "Bungkus dengan Expanded + FittedBox", "status": "Fixed"},
+    {"id": "BUG-03", "date": "2026-12-13", "feature": "Teardown test (main.dart)", "severity": "Minor",
+     "tool": "Flutter integration_test",
+     "summary": "SemanticsHandle masih aktif saat teardown sehingga verifikasi akhir gagal",
+     "fix": "Tambah disposeAppSemanticsHandle() di blok finally", "status": "Fixed"},
+    {"id": "BUG-04", "date": "2026-12-13", "feature": "Skrip Appium (input login)", "severity": "Minor",
+     "tool": "Appium",
+     "summary": "Keyboard Samsung menutupi kolom PIN sehingga huruf 't' terketik dan nomor HP terhapus",
+     "fix": "Input via hardware keycode + IME next/done, tanpa mengubah keyboard", "status": "Fixed"},
 ]
 
 
-def _default_test_cases(exec_date: str = "14/12/2026", build: str = "v1.0.0-final") -> list[dict[str, Any]]:
-    date_other = "13/12/2026"
-    rows = [
-        ("TC-001", "TS-001", "Melewati halaman Onboarding menuju halaman Login", "Positif", "Use Case", "Sedang",
-         "Aplikasi TiramSehat dibuka dalam kondisi sesi baru di perangkat fisik",
-         "1. Luncurkan aplikasi TiramSehat\n2. Pastikan teks 'TiramSehat' tampil\n3. Ketuk tombol 'Lewati'",
-         "Aksi: Tap 'Lewati'",
-         "Aplikasi berpindah ke halaman Login dengan judul 'Selamat Datang,'",
-         "Onboarding tampil normal dan tombol 'Lewati' langsung membuka halaman Login",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc01_onboarding"),
-        ("TC-002", "TS-002", "Login Pengelola menggunakan Nomor HP dan PIN valid", "Positif", "Equivalence Partitioning", "Tinggi",
-         "Pengguna berada di halaman Login; backend FastAPI aktif",
-         "1. Pilih peran 'Pengelola'\n2. Isi Nomor HP 081100001111 dan pindah ke kolom PIN via IME next\n3. Isi PIN 123456 dan submit via IME done",
-         "HP: 081100001111, PIN: 123456 (Role: Pengelola)",
-         "Autentikasi berhasil dan aplikasi masuk ke halaman Beranda",
-         "Login Pengelola berhasil mulus tanpa kendala keyboard Samsung",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc02_login_pengelola"),
-        ("TC-003", "TS-003", "Verifikasi tampilan Beranda Pengelola & kartu Estimasi Pendapatan Panen", "Positif", "Use Case", "Tinggi",
-         "Pengelola telah masuk dan berada di tab Beranda",
-         "1. Amati header 'Selamat Datang, Pengelola Utama'\n2. Verifikasi kartu 'Estimasi Pendapatan Panen' tampil",
-         "Role: Pengelola, Kumbung aktif: Kumbung Blok A",
-         "Header sambutan dan kartu Estimasi Pendapatan Panen tampil lengkap",
-         "Beranda Pengelola dan kartu estimasi tampil sesuai data kumbung aktif",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc03_beranda_dan_kelola_kumbung"),
-        ("TC-004", "TS-003", "Membuka Kelola dan Pilih Kumbung, Tambah Kumbung Baru & buka Edit Kumbung", "Positif", "State Transition", "Tinggi",
-         "Pengelola berada di Beranda dengan ikon dropdown kumbung di AppHeader",
-         "1. Ketuk pill kumbung di pojok kanan atas\n2. Ketuk 'Tambah Kumbung Baru', isi Nama & Kode Kumbung unik lalu 'Simpan'\n3. Buka kembali sheet kumbung dan ketuk 'Edit Kumbung' lalu 'Batal'",
-         "Nama: Kumbung Uji Uxxxx, Kode: Uxxxx",
-         "Kumbung baru tersimpan ke database, dialog menutup otomatis, dan dialog Edit Kumbung dapat dibuka",
-         "Tambah Kumbung Baru berhasil tersimpan dan dialog Edit Kumbung tampil normal",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc03_beranda_dan_kelola_kumbung"),
-        ("TC-005", "TS-004", "Membuka halaman Scan Kamera, verifikasi Jarak Optimal, Makro & Galeri", "Positif", "Use Case", "Tinggi",
-         "Pengelola berada di layar utama aplikasi",
-         "1. Ketuk tombol 'Scan' di tengah BottomNav\n2. Tangani dialog izin kamera jika muncul\n3. Verifikasi indikator 'Jarak Optimal', tombol 'Makro', dan 'Galeri'\n4. Ketuk panah kembali di kiri atas",
-         "Aksi: Tap Scan -> cek kontrol -> Tap kembali",
-         "Pratinjau kamera dan seluruh kontrol (Jarak Optimal, Makro, Galeri) tampil lalu kembali ke AppShell",
-         "Halaman Scan Kamera dan kontrolnya tampil lengkap serta kembali ke AppShell tanpa keluar aplikasi",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc06b_scan_kamera"),
-        ("TC-006", "TS-005", "Mencatat hasil panen (12,5 Kg) pada tab Transaksi -> Catat Panen", "Positif", "Use Case", "Tinggi",
-         "Pengelola membuka tab Transaksi -> subtab Catat Panen",
-         "1. Ketuk tab 'Transaksi'\n2. Isi berat jamur segar '12.5' Kg\n3. Ketuk tombol 'Simpan Hasil Panen'",
-         "Berat panen: 12.5 Kg",
-         "Hasil panen tersimpan, stok siap jual bertambah, dan otomatis berpindah ke tab Penjualan",
-         "Catat Panen 12,5 Kg berhasil tersimpan dan berpindah ke subtab Penjualan",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc04_transaksi"),
-        ("TC-007", "TS-005", "Mencatat penjualan (10 Kg) pada tab Transaksi -> Penjualan", "Positif", "Use Case", "Tinggi",
-         "Stok panen tersedia >= 10 Kg; Pengelola berada di subtab Penjualan",
-         "1. Isi berat jual '10' Kg pada form Penjualan\n2. Gulir dan ketuk tombol 'Catat Penjualan'",
-         "Berat penjualan: 10 Kg",
-         "Transaksi penjualan tersimpan dan stok siap jual berkurang sesuai berat terjual",
-         "Penjualan 10 Kg berhasil dicatat ke backend",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc04_transaksi"),
-        ("TC-008", "TS-005", "Verifikasi ringkasan TOTAL PANEN dan Catatan Riwayat Petik & Kas", "Positif", "Use Case", "Tinggi",
-         "Transaksi panen & penjualan baru saja tercatat",
-         "1. Ketuk subtab 'Riwayat & Kas'\n2. Verifikasi kartu 'TOTAL PANEN' tampil\n3. Gulir ke bawah untuk memverifikasi daftar 'Catatan Riwayat Petik & Kas'",
-         "Subtab: Riwayat & Kas",
-         "Ringkasan TOTAL PANEN dan daftar Catatan Riwayat Petik & Kas tampil sesuai transaksi terbaru",
-         "Kartu TOTAL PANEN dan daftar Catatan Riwayat Petik & Kas tampil lengkap",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc04_transaksi"),
-        ("TC-009", "TS-008", "Navigasi filter periode Evaluasi & Laporan (Minggu Ini, Bulan Ini, Tahun Ini)", "Positif", "Equivalence Partitioning", "Tinggi",
-         "Pengelola berada di tab Laporan",
-         "1. Ketuk tab 'Laporan' dan pastikan 'Evaluasi & Laporan' tampil\n2. Ketuk 'Bulan Ini', lalu 'Tahun Ini', lalu kembali ke 'Minggu Ini'",
-         "Periode: Bulan Ini -> Tahun Ini -> Minggu Ini",
-         "Ketiga segmen periode dapat dipilih tanpa error dan memperbarui data laporan",
-         "Perpindahan ketiga filter periode berjalan mulus",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc05_laporan"),
-        ("TC-010", "TS-008", "Membuka modal Ekspor Laporan Resmi (PDF) pada halaman Laporan", "Positif", "Use Case", "Tinggi",
-         "Pengelola berada di tab Laporan",
-         "1. Gulir ke bawah hingga tombol 'Unduh Rekap Laporan Resmi (PDF)'\n2. Ketuk tombol tersebut\n3. Verifikasi modal 'Ekspor Laporan Resmi (PDF)' tampil lalu ketuk 'Batal'",
-         "Aksi: Tap 'Unduh Rekap Laporan Resmi (PDF)'",
-         "Modal Ekspor Laporan Resmi (PDF) terbuka dengan jelas dan dapat ditutup kembali",
-         "Modal Ekspor Laporan Resmi (PDF) tampil sesuai ekspektasi",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc05_laporan"),
-        ("TC-011", "TS-007", "Membuka Riwayat Deteksi Baglog & formulir Inspeksi Manual Baglog", "Positif", "Use Case", "Tinggi",
-         "Pengelola berada di layar utama",
-         "1. Ketuk tab 'Riwayat' dan verifikasi judul 'Riwayat Deteksi Baglog'\n2. Gulir dan ketuk 'Inspeksi Manual Baglog'\n3. Verifikasi tombol 'Simpan Inspeksi Manual' tampil lalu kembali",
-         "Aksi: Tab Riwayat -> Inspeksi Manual Baglog",
-         "Halaman Riwayat Deteksi Baglog dan formulir Inspeksi Manual Baglog terbuka normal",
-         "Riwayat Deteksi Baglog dan formulir Inspeksi Manual tampil lengkap tanpa error",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc06_riwayat_dan_inspeksi_manual"),
-        ("TC-012", "TS-009", "Profil, tambah akun Petani di Kelola Akun Petani & Logout Pengelola", "Positif", "Use Case", "Tinggi",
-         "Pengelola berada di layar utama",
-         "1. Ketuk ikon 'Profil' dan pastikan 'Ganti Password / PIN' tampil\n2. Buka 'Kelola Akun Petani' -> 'Tambah Petani', isi nama, HP unik, PIN -> 'Simpan'\n3. Kembali ke Profil -> 'Keluar (Logout)' -> konfirmasi 'Keluar'",
-         "Nama: Petani Uji E2E, HP: 081999xxxx, PIN: 123456",
-         "Akun Petani baru muncul di daftar dan proses Logout mengembalikan pengguna ke halaman Login",
-         "Penambahan akun Petani berhasil dan Logout mengarahkan kembali ke halaman Login",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc07_profil_dan_kelola_petani"),
-        ("TC-013", "TS-006", "Login Petani & verifikasi Mode Lihat Saja di Transaksi & Laporan lalu Logout", "Positif", "Decision Table", "Tinggi",
-         "Pengguna berada di halaman Login setelah Pengelola Logout",
-         "1. Pilih peran 'Petani', masuk dengan HP 081234567899 & PIN 123456\n2. Buka tab 'Transaksi' dan verifikasi banner 'Mode Lihat Saja'\n3. Buka tab 'Laporan' dan verifikasi 'Mode Lihat Saja'\n4. Buka Profil dan Logout",
-         "HP: 081234567899, PIN: 123456 (Role: Petani / Azenk)",
-         "Petani berhasil masuk, melihat Mode Lihat Saja di Transaksi & Laporan, dan berhasil Logout",
-         "Login Petani, verifikasi Mode Lihat Saja di Transaksi & Laporan, serta Logout lulus penuh",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc08_role_petani_hanya_lihat"),
-        ("TC-014", "TS-002", "Alur Onboarding, uji login negatif (PIN salah) & login positif Pengelola", "Negatif", "Boundary Value Analysis", "Tinggi",
-         "Flutter integration_test dijalankan pada perangkat fisik SM-A245F",
-         "1. Lewati Onboarding menuju Login\n2. Uji login dengan PIN salah dan pastikan ditolak\n3. Login dengan akun Pengelola valid hingga Beranda tampil",
-         "PIN salah -> PIN valid Pengelola",
-         "Sistem menolak PIN salah dan hanya mengizinkan masuk dengan kredensial valid",
-         "Validasi login negatif dan login positif lulus pada integration_test",
-         "Pass", None, None, date_other, build, "Flutter integration_test", "integration_test/app_e2e_test.dart (Onboarding & Login)"),
-        ("TC-015", "TS-005", "E2E Transaksi (Catat Panen -> Penjualan -> Riwayat & Kas) bebas overflow 360px", "Positif", "UI/UX", "Tinggi",
-         "Pengelola aktif pada layar sempit 360px di Flutter integration_test",
-         "1. Catat Panen 12,5 Kg -> Penjualan 10 Kg -> buka Riwayat & Kas\n2. Pantau log Flutter framework untuk RenderFlex overflow atau exception",
-         "Lebar layar: 360px (SM-A245F)",
-         "Seluruh kartu Stok Panen, TOTAL PANEN, TOTAL PENJUALAN & Riwayat & Kas ter-render dengan 0 RenderFlex overflow",
-         "Lulus 100% dengan 0 RenderFlex overflow pasca perbaikan harvest_screen.dart",
-         "Pass", None, None, date_other, build, "Flutter integration_test", "integration_test/app_e2e_test.dart (Transaksi & cek overflow 360px)"),
-        ("TC-016", "TS-009", "Navigasi end-to-end 5 tab (Beranda, Transaksi, Laporan, Riwayat, Profil Logout) & teardown bersih", "Positif", "Use Case", "Tinggi",
-         "Pengelola login pada sesi Flutter integration_test",
-         "1. Navigasi penuh Beranda -> Transaksi -> Laporan -> Riwayat -> Profil Logout\n2. Verifikasi SemanticsHandle dibersihkan saat teardown tanpa exception",
-         "Full user journey 5 tab (44 detik)",
-         "Seluruh perpindahan layar selesai tanpa crash dan teardown SemanticsHandle bersih",
-         "Alur lengkap 5 tab dan teardown SemanticsHandle lulus penuh dalam 44 detik",
-         "Pass", None, None, date_other, build, "Flutter integration_test", "integration_test/app_e2e_test.dart (Full 5-tab journey & teardown)"),
-        ("TC-017", "TS-009", "Smoke test native Android launch MainActivity & kestabilan FlutterView", "Positif", "Kompatibilitas", "Tinggi",
-         "APK debug terpasang pada perangkat fisik Samsung SM-A245F (Android 16 / API 36)",
-         "1. Jalankan gradlew connectedDebugAndroidTest\n2. Verifikasi MainActivity meluncur dan root FlutterView tampil aktif tanpa crash/ANR",
-         "Perangkat: SM-A245F (RR8W5061CBZ, API 36)",
-         "MainActivity dan FlutterView meluncur stabil dengan status pengujian PASS",
-         "NativeEspressoSmokeTest lulus 1/1 tanpa crash atau ANR",
-         "Pass", None, None, date_other, build, "Espresso", "androidTest/NativeEspressoSmokeTest.java"),
-    ]
-    keys = [
-        "id", "ts_id", "title", "case_type", "technique", "priority", "precond",
-        "steps", "test_data", "expected", "actual", "status", "severity",
-        "defect_id", "exec_date", "build", "tool", "evidence",
-    ]
-    return [dict(zip(keys, r)) for r in rows]
-def _default_test_cases(exec_date: str = "14/12/2026", build: str = "v1.0.0-final") -> list[dict[str, Any]]:
-    date_other = "13/12/2026"
-    rows = [
-        ("TC-001", "TS-001", "Melewati halaman Onboarding menuju halaman Login", "Positif", "Use Case", "Sedang",
-         "Aplikasi TiramSehat dibuka dalam kondisi sesi baru di perangkat fisik",
-         "1. Luncurkan aplikasi TiramSehat\n2. Pastikan teks 'TiramSehat' tampil\n3. Ketuk tombol 'Lewati'",
-         "Aksi: Tap 'Lewati'",
-         "Aplikasi berpindah ke halaman Login dengan judul 'Selamat Datang,'",
-         "Onboarding tampil normal dan tombol 'Lewati' langsung membuka halaman Login",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc01_onboarding"),
-        ("TC-002", "TS-002", "Login Pengelola menggunakan Nomor HP dan PIN valid", "Positif", "Equivalence Partitioning", "Tinggi",
-         "Pengguna berada di halaman Login; backend FastAPI aktif",
-         "1. Pilih peran 'Pengelola'\n2. Isi Nomor HP 081100001111 dan pindah ke kolom PIN via IME next\n3. Isi PIN 123456 dan submit via IME done",
-         "HP: 081100001111, PIN: 123456 (Role: Pengelola)",
-         "Autentikasi berhasil dan aplikasi masuk ke halaman Beranda",
-         "Login Pengelola berhasil mulus tanpa kendala keyboard Samsung",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc02_login_pengelola"),
-        ("TC-003", "TS-003", "Verifikasi tampilan Beranda Pengelola & kartu Estimasi Pendapatan Panen", "Positif", "Use Case", "Tinggi",
-         "Pengelola telah masuk dan berada di tab Beranda",
-         "1. Amati header 'Selamat Datang, Pengelola Utama'\n2. Verifikasi kartu 'Estimasi Pendapatan Panen' tampil",
-         "Role: Pengelola, Kumbung aktif: Kumbung Blok A",
-         "Header sambutan dan kartu Estimasi Pendapatan Panen tampil lengkap",
-         "Beranda Pengelola dan kartu estimasi tampil sesuai data kumbung aktif",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc03_beranda_dan_kelola_kumbung"),
-        ("TC-004", "TS-003", "Membuka Kelola dan Pilih Kumbung, Tambah Kumbung Baru & buka Edit Kumbung", "Positif", "State Transition", "Tinggi",
-         "Pengelola berada di Beranda dengan ikon dropdown kumbung di AppHeader",
-         "1. Ketuk pill kumbung di pojok kanan atas\n2. Ketuk 'Tambah Kumbung Baru', isi Nama & Kode Kumbung unik lalu 'Simpan'\n3. Buka kembali sheet kumbung dan ketuk 'Edit Kumbung' lalu 'Batal'",
-         "Nama: Kumbung Uji Uxxxx, Kode: Uxxxx",
-         "Kumbung baru tersimpan ke database, dialog menutup otomatis, dan dialog Edit Kumbung dapat dibuka",
-         "Tambah Kumbung Baru berhasil tersimpan dan dialog Edit Kumbung tampil normal",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc03_beranda_dan_kelola_kumbung"),
-        ("TC-005", "TS-004", "Membuka halaman Scan Kamera, verifikasi Jarak Optimal, Makro & Galeri", "Positif", "Use Case", "Tinggi",
-         "Pengelola berada di layar utama aplikasi",
-         "1. Ketuk tombol 'Scan' di tengah BottomNav\n2. Tangani dialog izin kamera jika muncul\n3. Verifikasi indikator 'Jarak Optimal', tombol 'Makro', dan 'Galeri'\n4. Ketuk panah kembali di kiri atas",
-         "Aksi: Tap Scan -> cek kontrol -> Tap kembali",
-         "Pratinjau kamera dan seluruh kontrol (Jarak Optimal, Makro, Galeri) tampil lalu kembali ke AppShell",
-         "Halaman Scan Kamera dan kontrolnya tampil lengkap serta kembali ke AppShell tanpa keluar aplikasi",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc06b_scan_kamera"),
-        ("TC-006", "TS-005", "Mencatat hasil panen (12,5 Kg) pada tab Transaksi -> Catat Panen", "Positif", "Use Case", "Tinggi",
-         "Pengelola membuka tab Transaksi -> subtab Catat Panen",
-         "1. Ketuk tab 'Transaksi'\n2. Isi berat jamur segar '12.5' Kg\n3. Ketuk tombol 'Simpan Hasil Panen'",
-         "Berat panen: 12.5 Kg",
-         "Hasil panen tersimpan, stok siap jual bertambah, dan otomatis berpindah ke tab Penjualan",
-         "Catat Panen 12,5 Kg berhasil tersimpan dan berpindah ke subtab Penjualan",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc04_transaksi"),
-        ("TC-007", "TS-005", "Mencatat penjualan (10 Kg) pada tab Transaksi -> Penjualan", "Positif", "Use Case", "Tinggi",
-         "Stok panen tersedia >= 10 Kg; Pengelola berada di subtab Penjualan",
-         "1. Isi berat jual '10' Kg pada form Penjualan\n2. Gulir dan ketuk tombol 'Catat Penjualan'",
-         "Berat penjualan: 10 Kg",
-         "Transaksi penjualan tersimpan dan stok siap jual berkurang sesuai berat terjual",
-         "Penjualan 10 Kg berhasil dicatat ke backend",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc04_transaksi"),
-        ("TC-008", "TS-005", "Verifikasi ringkasan TOTAL PANEN dan Catatan Riwayat Petik & Kas", "Positif", "Use Case", "Tinggi",
-         "Transaksi panen & penjualan baru saja tercatat",
-         "1. Ketuk subtab 'Riwayat & Kas'\n2. Verifikasi kartu 'TOTAL PANEN' tampil\n3. Gulir ke bawah untuk memverifikasi daftar 'Catatan Riwayat Petik & Kas'",
-         "Subtab: Riwayat & Kas",
-         "Ringkasan TOTAL PANEN dan daftar Catatan Riwayat Petik & Kas tampil sesuai transaksi terbaru",
-         "Kartu TOTAL PANEN dan daftar Catatan Riwayat Petik & Kas tampil lengkap",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc04_transaksi"),
-        ("TC-009", "TS-008", "Navigasi filter periode Evaluasi & Laporan (Minggu Ini, Bulan Ini, Tahun Ini)", "Positif", "Equivalence Partitioning", "Tinggi",
-         "Pengelola berada di tab Laporan",
-         "1. Ketuk tab 'Laporan' dan pastikan 'Evaluasi & Laporan' tampil\n2. Ketuk 'Bulan Ini', lalu 'Tahun Ini', lalu kembali ke 'Minggu Ini'",
-         "Periode: Bulan Ini -> Tahun Ini -> Minggu Ini",
-         "Ketiga segmen periode dapat dipilih tanpa error dan memperbarui data laporan",
-         "Perpindahan ketiga filter periode berjalan mulus",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc05_laporan"),
-        ("TC-010", "TS-008", "Membuka modal Ekspor Laporan Resmi (PDF) pada halaman Laporan", "Positif", "Use Case", "Tinggi",
-         "Pengelola berada di tab Laporan",
-         "1. Gulir ke bawah hingga tombol 'Unduh Rekap Laporan Resmi (PDF)'\n2. Ketuk tombol tersebut\n3. Verifikasi modal 'Ekspor Laporan Resmi (PDF)' tampil lalu ketuk 'Batal'",
-         "Aksi: Tap 'Unduh Rekap Laporan Resmi (PDF)'",
-         "Modal Ekspor Laporan Resmi (PDF) terbuka dengan jelas dan dapat ditutup kembali",
-         "Modal Ekspor Laporan Resmi (PDF) tampil sesuai ekspektasi",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc05_laporan"),
-        ("TC-011", "TS-007", "Membuka Riwayat Deteksi Baglog & formulir Inspeksi Manual Baglog", "Positif", "Use Case", "Tinggi",
-         "Pengelola berada di layar utama",
-         "1. Ketuk tab 'Riwayat' dan verifikasi judul 'Riwayat Deteksi Baglog'\n2. Gulir dan ketuk 'Inspeksi Manual Baglog'\n3. Verifikasi tombol 'Simpan Inspeksi Manual' tampil lalu kembali",
-         "Aksi: Tab Riwayat -> Inspeksi Manual Baglog",
-         "Halaman Riwayat Deteksi Baglog dan formulir Inspeksi Manual Baglog terbuka normal",
-         "Riwayat Deteksi Baglog dan formulir Inspeksi Manual tampil lengkap tanpa error",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc06_riwayat_dan_inspeksi_manual"),
-        ("TC-012", "TS-009", "Profil, tambah akun Petani di Kelola Akun Petani & Logout Pengelola", "Positif", "Use Case", "Tinggi",
-         "Pengelola berada di layar utama",
-         "1. Ketuk ikon 'Profil' dan pastikan 'Ganti Password / PIN' tampil\n2. Buka 'Kelola Akun Petani' -> 'Tambah Petani', isi nama, HP unik, PIN -> 'Simpan'\n3. Kembali ke Profil -> 'Keluar (Logout)' -> konfirmasi 'Keluar'",
-         "Nama: Petani Uji E2E, HP: 081999xxxx, PIN: 123456",
-         "Akun Petani baru muncul di daftar dan proses Logout mengembalikan pengguna ke halaman Login",
-         "Penambahan akun Petani berhasil dan Logout mengarahkan kembali ke halaman Login",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc07_profil_dan_kelola_petani"),
-        ("TC-013", "TS-006", "Login Petani & verifikasi Mode Lihat Saja di Transaksi & Laporan lalu Logout", "Positif", "Decision Table", "Tinggi",
-         "Pengguna berada di halaman Login setelah Pengelola Logout",
-         "1. Pilih peran 'Petani', masuk dengan HP 081234567899 & PIN 123456\n2. Buka tab 'Transaksi' dan verifikasi banner 'Mode Lihat Saja'\n3. Buka tab 'Laporan' dan verifikasi 'Mode Lihat Saja'\n4. Buka Profil dan Logout",
-         "HP: 081234567899, PIN: 123456 (Role: Petani / Azenk)",
-         "Petani berhasil masuk, melihat Mode Lihat Saja di Transaksi & Laporan, dan berhasil Logout",
-         "Login Petani, verifikasi Mode Lihat Saja di Transaksi & Laporan, serta Logout lulus penuh",
-         "Pass", None, None, exec_date, build, "Appium", "tests_appium/test_tiramsehat_e2e.py::test_tc08_role_petani_hanya_lihat"),
-        ("TC-014", "TS-002", "Alur Onboarding, uji login negatif (PIN salah) & login positif Pengelola", "Negatif", "Boundary Value Analysis", "Tinggi",
-         "Flutter integration_test dijalankan pada perangkat fisik SM-A245F",
-         "1. Lewati Onboarding menuju Login\n2. Uji login dengan PIN salah dan pastikan ditolak\n3. Login dengan akun Pengelola valid hingga Beranda tampil",
-         "PIN salah -> PIN valid Pengelola",
-         "Sistem menolak PIN salah dan hanya mengizinkan masuk dengan kredensial valid",
-         "Validasi login negatif dan login positif lulus pada integration_test",
-         "Pass", None, None, date_other, build, "Flutter integration_test", "integration_test/app_e2e_test.dart (Onboarding & Login)"),
-        ("TC-015", "TS-005", "E2E Transaksi (Catat Panen -> Penjualan -> Riwayat & Kas) bebas overflow 360px", "Positif", "UI/UX", "Tinggi",
-         "Pengelola aktif pada layar sempit 360px di Flutter integration_test",
-         "1. Catat Panen 12,5 Kg -> Penjualan 10 Kg -> buka Riwayat & Kas\n2. Pantau log Flutter framework untuk RenderFlex overflow atau exception",
-         "Lebar layar: 360px (SM-A245F)",
-         "Seluruh kartu Stok Panen, TOTAL PANEN, TOTAL PENJUALAN & Riwayat & Kas ter-render dengan 0 RenderFlex overflow",
-         "Lulus 100% dengan 0 RenderFlex overflow pasca perbaikan harvest_screen.dart",
-         "Pass", None, None, date_other, build, "Flutter integration_test", "integration_test/app_e2e_test.dart (Transaksi & cek overflow 360px)"),
-        ("TC-016", "TS-009", "Navigasi end-to-end 5 tab (Beranda, Transaksi, Laporan, Riwayat, Profil Logout) & teardown bersih", "Positif", "Use Case", "Tinggi",
-         "Pengelola login pada sesi Flutter integration_test",
-         "1. Navigasi penuh Beranda -> Transaksi -> Laporan -> Riwayat -> Profil Logout\n2. Verifikasi SemanticsHandle dibersihkan saat teardown tanpa exception",
-         "Full user journey 5 tab (44 detik)",
-         "Seluruh perpindahan layar selesai tanpa crash dan teardown SemanticsHandle bersih",
-         "Alur lengkap 5 tab dan teardown SemanticsHandle lulus penuh dalam 44 detik",
-         "Pass", None, None, date_other, build, "Flutter integration_test", "integration_test/app_e2e_test.dart (Full 5-tab journey & teardown)"),
-        ("TC-017", "TS-009", "Smoke test native Android launch MainActivity & kestabilan FlutterView", "Positif", "Kompatibilitas", "Tinggi",
-         "APK debug terpasang pada perangkat fisik Samsung SM-A245F (Android 16 / API 36)",
-         "1. Jalankan gradlew connectedDebugAndroidTest\n2. Verifikasi MainActivity meluncur dan root FlutterView tampil aktif tanpa crash/ANR",
-         "Perangkat: SM-A245F (RR8W5061CBZ, API 36)",
-         "MainActivity dan FlutterView meluncur stabil dengan status pengujian PASS",
-         "NativeEspressoSmokeTest lulus 1/1 tanpa crash atau ANR",
-         "Pass", None, None, date_other, build, "Espresso", "androidTest/NativeEspressoSmokeTest.java"),
-    ]
-    keys = [
-        "id", "ts_id", "title", "case_type", "technique", "priority", "precond",
-        "steps", "test_data", "expected", "actual", "status", "severity",
-        "defect_id", "exec_date", "build", "tool", "evidence",
-    ]
-    return [dict(zip(keys, r)) for r in rows]
+# ============================================================
+# HELPER
+# ============================================================
+def _style_header(ws, row: int, ncols: int, start_col: int = 1) -> None:
+    for c in range(start_col, start_col + ncols):
+        cell = ws.cell(row, c)
+        cell.fill = HEADER_FILL
+        cell.font = HEADER_FONT
+        cell.border = BORDER
+        cell.alignment = CENTER
+    ws.row_dimensions[row].height = 30
 
 
-def _build_petunjuk(wb: Workbook) -> None:
+def _style_status(cell, status: str) -> None:
+    key = status.upper()
+    if key in STATUS_STYLES:
+        fill, font = STATUS_STYLES[key]
+        cell.fill = fill
+        cell.font = font
+    cell.alignment = CENTER
+
+
+def _fmt_dur(sec: Any) -> str:
+    if sec in (None, "", "-"):
+        return "-"
+    sec = float(sec)
+    if sec >= 60:
+        return f"{int(sec // 60)} mnt {int(round(sec % 60))} dtk"
+    return f"{sec:.1f} dtk"
+
+
+def _counts(cases: list[dict[str, Any]]) -> dict[str, int]:
+    out = {"PASS": 0, "FAIL": 0, "BLOCKED": 0, "NOT RUN": 0}
+    for c in cases:
+        out[c["status"].upper()] = out.get(c["status"].upper(), 0) + 1
+    return out
+
+
+# ============================================================
+# SHEET BUILDERS
+# ============================================================
+def _build_ringkasan(wb: Workbook, meta: dict[str, str], tools_meta: dict[str, dict[str, Any]], data: dict[str, list[dict[str, Any]]]) -> None:
     ws = wb.active
-    ws.title = "Petunjuk"
-    ws.views.sheetView[0].showGridLines = True
-
-    ws["A1"] = "PETUNJUK PENGGUNAAN TEMPLATE TEST SCENARIO & TEST CASE"
+    ws.title = "Ringkasan"
+    ws["A1"] = "Laporan Hasil Pengujian Aplikasi — TiramSehat"
     ws["A1"].font = TITLE_FONT
-    ws["A2"] = "Template QC pengujian perangkat lunak (black-box). Struktur kolom mengacu pada praktik ISO/IEC/IEEE 29119-3 dan silabus ISTQB Foundation."
-    ws["A2"].font = SUBTITLE_FONT
 
-    entries = [
-        (4, "Alur pengisian", None, True),
-        (5, "1", "Isi sheet Info Proyek (sistem, build, siklus, lingkungan, kriteria masuk/keluar).", False),
-        (6, "2", "Sesuaikan Daftar Modul & Tool Pengujian di sheet Master dengan sistem yang diuji.", False),
-        (7, "3", "Tulis Test Scenario: satu baris per kondisi/alur bisnis, tautkan ke ID kebutuhan (traceability).", False),
-        (8, "4", "Turunkan Test Case dari tiap skenario: pilih ID Skenario dari dropdown, tulis langkah, data uji, dan expected result yang dapat diverifikasi.", False),
-        (9, "5", "Saat eksekusi: isi Actual Result, Status, Tanggal, Build, Tool Pengujian, dan Bukti. Bila Fail, isi Severity dan ID Defect.", False),
-        (10, "6", "Pantau sheet Ringkasan — progres, pass rate, rekap per modul, per prioritas, dan per tool terhitung otomatis.", False),
-        (11, "Legenda warna", None, True),
-        (12, "Kuning", "Sel input — diisi pengguna.", False),
-        (13, "Abu-abu", "Sel formula — jangan diketik manual.", False),
-        (14, "Merah di Severity/ID Defect", "Status Fail tapi Severity atau ID Defect masih kosong.", False),
-        (15, "Konvensi", None, True),
-        (16, "ID", "TS-001, TS-002 … untuk skenario; TC-001, TC-002 … untuk test case. ID tidak boleh duplikat (divalidasi otomatis).", False),
-        (17, "Scenario vs Case", "Scenario = APA yang diuji (satu tujuan pengujian). Case = BAGAIMANA mengujinya (input, langkah, expected spesifik).", False),
-        (18, "Expected Result", "Harus terukur dan dapat diamati (pesan, halaman tujuan, nilai data). Hindari 'sistem berjalan dengan baik'.", False),
-        (19, "Status", "Pass / Fail / Blocked (tidak bisa diuji karena hambatan lingkungan/dependensi) / Not Run.", False),
-        (20, "Severity", "Critical = sistem/fungsi utama tidak bisa dipakai; Major = fungsi penting salah tanpa workaround; Minor = ada workaround; Trivial = kosmetik.", False),
-        (21, "Siklus berikutnya", "Status & Actual Result hanya menyimpan SATU siklus. Untuk re-test/regresi, duplikat file (atau sheet Test Case) per siklus dan perbarui Info Proyek agar riwayat tidak tertimpa.", False),
+    info = [
+        ("Aplikasi", meta["app"]),
+        ("Build", meta["build"]),
+        ("Perangkat Uji", meta["device"]),
+        ("Backend", meta["backend"]),
+        ("Tanggal Eksekusi", meta["executed_at"]),
     ]
-    for r, col_a, col_b, is_sec in entries:
-        ca, cb = ws.cell(r, 1, col_a), ws.cell(r, 2, col_b)
-        if is_sec:
-            ca.font = SECTION_FONT
-            ca.fill = SECTION_FILL
-            cb.fill = SECTION_FILL
-        else:
-            ca.font = BOLD_FONT
-            cb.font = BODY_FONT
-            ca.alignment = ALIGN_LEFT_MID
-            cb.alignment = ALIGN_LEFT_MID
-            ca.border = THIN_BORDER
-            cb.border = THIN_BORDER
-            if col_a == "Kuning":
-                ca.fill = YELLOW_FILL
-            elif col_a == "Abu-abu":
-                ca.fill = GREY_FORMULA_FILL
-            elif col_a.startswith("Merah"):
-                ca.fill = WARN_RED_FILL
-    ws.column_dimensions["A"].width = 28
-    ws.column_dimensions["B"].width = 96
+    for i, (k, v) in enumerate(info, start=3):
+        a, b = ws.cell(i, 1, k), ws.cell(i, 2, v)
+        a.font, a.fill, a.border = LABEL_FONT, LABEL_FILL, BORDER
+        b.font, b.border = BODY_FONT, BORDER
+        ws.merge_cells(start_row=i, start_column=2, end_row=i, end_column=8)
+
+    ws["A9"] = "Rekap per Tool Pengujian"
+    ws["A9"].font = SECTION_FONT
+    headers = ["Tool", "Jenis Pengujian", "Jumlah Test /\nCheckpoint", "PASS", "FAIL", "BLOCKED", "Pass Rate", "Durasi Total", "Status Akhir"]
+    for c, h in enumerate(headers, start=1):
+        ws.cell(10, c, h)
+    _style_header(ws, 10, len(headers))
+
+    r = 11
+    tot = {"n": 0, "PASS": 0, "FAIL": 0, "BLOCKED": 0, "dur": 0.0}
+    for tool, cases in data.items():
+        cnt = _counts(cases)
+        n = len(cases)
+        executed = cnt["PASS"] + cnt["FAIL"]
+        rate = f"{cnt['PASS'] / executed * 100:.1f}%" if executed else "-"
+        final = "PASS" if cnt["FAIL"] == 0 and cnt["BLOCKED"] == 0 and cnt["NOT RUN"] == 0 else ("FAIL" if cnt["FAIL"] else "BLOCKED")
+        dur = tools_meta[tool]["total_durasi"]
+        row = [tool, tools_meta[tool]["jenis"], n, cnt["PASS"], cnt["FAIL"], cnt["BLOCKED"], rate, _fmt_dur(dur), final]
+        for c, v in enumerate(row, start=1):
+            cell = ws.cell(r, c, v)
+            cell.font, cell.border = BODY_FONT, BORDER
+            cell.alignment = CENTER if c >= 3 else WRAP_TOP
+        ws.cell(r, 1).font = LABEL_FONT
+        _style_status(ws.cell(r, 9), final)
+        tot["n"] += n
+        for k in ("PASS", "FAIL", "BLOCKED"):
+            tot[k] += cnt[k]
+        tot["dur"] += float(dur or 0)
+        r += 1
+
+    executed = tot["PASS"] + tot["FAIL"]
+    total_row = ["TOTAL", "", tot["n"], tot["PASS"], tot["FAIL"], tot["BLOCKED"],
+                 f"{tot['PASS'] / executed * 100:.1f}%" if executed else "-", _fmt_dur(tot["dur"]),
+                 "PASS" if tot["FAIL"] == 0 and tot["BLOCKED"] == 0 else "FAIL"]
+    for c, v in enumerate(total_row, start=1):
+        cell = ws.cell(r, c, v)
+        cell.font, cell.fill, cell.border = LABEL_FONT, TOTAL_FILL, BORDER
+        cell.alignment = CENTER if c >= 3 else WRAP_TOP
+    _style_status(ws.cell(r, 9), total_row[8])
+
+    ws.cell(r + 2, 1, "Keterangan: detail langkah, data uji, dan hasil setiap tool ada di sheet dengan nama tool masing-masing.").font = SUB_FONT
+
+    for col, w in zip("ABCDEFGHI", [26, 44, 14, 9, 9, 11, 11, 16, 13]):
+        ws.column_dimensions[col].width = w
 
 
-def _build_info_proyek(wb: Workbook, info_rows: list[tuple[str, str]]) -> None:
-    ws = wb.create_sheet("Info Proyek")
-    ws["A1"] = "INFORMASI PROYEK PENGUJIAN"
+def _build_tool_sheet(wb: Workbook, tool: str, t: dict[str, Any], cases: list[dict[str, Any]]) -> None:
+    ws = wb.create_sheet(tool[:31])
+    ws["A1"] = f"Pengujian {tool}"
     ws["A1"].font = TITLE_FONT
-    ws["A2"] = "Isi sel kuning. Info ini berlaku untuk satu siklus pengujian (test cycle)."
-    ws["A2"].font = SUBTITLE_FONT
 
-    for idx, (label, val) in enumerate(info_rows, start=4):
-        ca = ws.cell(idx, 1, label)
-        cb = ws.cell(idx, 2, val)
-        ca.font = BOLD_FONT
-        ca.fill = GREY_FORMULA_FILL
-        ca.alignment = ALIGN_LEFT_MID
-        ca.border = THIN_BORDER
-        cb.font = BODY_FONT
-        cb.fill = YELLOW_FILL
-        cb.alignment = ALIGN_LEFT_MID
-        cb.border = THIN_BORDER
-        ws.row_dimensions[idx].height = 24 if len(val) < 110 else 36
+    info = [
+        ("Jenis Pengujian", t["jenis"]),
+        ("Tujuan", t["tujuan"]),
+        ("File Skrip", t["file"]),
+        ("Perintah Eksekusi", t["perintah"]),
+        ("Framework / Driver", t["framework"]),
+        ("Akun / Data Uji", t["akun"]),
+    ]
+    for i, (k, v) in enumerate(info, start=3):
+        a, b = ws.cell(i, 1, k), ws.cell(i, 2, v)
+        a.font, a.fill, a.border = LABEL_FONT, LABEL_FILL, BORDER
+        a.alignment = WRAP_TOP
+        b.font, b.border, b.alignment = BODY_FONT, BORDER, WRAP_TOP
+        ws.merge_cells(start_row=i, start_column=2, end_row=i, end_column=10)
+        ws.row_dimensions[i].height = 32 if len(v) > 110 else 18
 
-    ws.column_dimensions["A"].width = 32
-    ws.column_dimensions["B"].width = 92
+    cnt = _counts(cases)
+    summary_row = 10
+    ws.cell(summary_row, 1, "Hasil").font = LABEL_FONT
+    ws.cell(summary_row, 1).fill = LABEL_FILL
+    ws.cell(summary_row, 1).border = BORDER
+    ws.cell(summary_row, 2, f"{cnt['PASS']} PASS • {cnt['FAIL']} FAIL • {cnt['BLOCKED']} BLOCKED dari {len(cases)} • Durasi total {_fmt_dur(t['total_durasi'])}")
+    ws.cell(summary_row, 2).font = LABEL_FONT
+    ws.cell(summary_row, 2).border = BORDER
+    ws.merge_cells(start_row=summary_row, start_column=2, end_row=summary_row, end_column=10)
+
+    head_row = 12
+    headers = ["No", "ID", "Fungsi / Checkpoint", "Modul / Fitur", "Langkah Pengujian",
+               "Data Uji", "Hasil yang Diharapkan", "Hasil Aktual", "Status", "Durasi"]
+    for c, h in enumerate(headers, start=1):
+        ws.cell(head_row, c, h)
+    _style_header(ws, head_row, len(headers))
+
+    for idx, case in enumerate(cases, start=1):
+        r = head_row + idx
+        vals = [idx, case["id"], case["fungsi"], case["modul"], case["langkah"], case["data"],
+                case["expected"], case["actual"], case["status"], _fmt_dur(case.get("durasi"))]
+        for c, v in enumerate(vals, start=1):
+            cell = ws.cell(r, c, v)
+            cell.font, cell.border = BODY_FONT, BORDER
+            cell.alignment = CENTER if c in (1, 2, 9, 10) else WRAP_TOP
+        _style_status(ws.cell(r, 9), case["status"])
+        lines = max(str(case["langkah"]).count("\n") + 1, len(str(case["langkah"])) // 45 + 1)
+        ws.row_dimensions[r].height = max(30, 15 * lines)
+
+    ws.freeze_panes = ws.cell(head_row + 1, 1)
+    for col, w in zip("ABCDEFGHIJ", [5, 11, 30, 24, 50, 24, 34, 30, 11, 13]):
+        ws.column_dimensions[col].width = w
 
 
-def _build_master(wb: Workbook) -> None:
-    ws = wb.create_sheet("Master")
-    ws["A1"] = "Daftar nilai dropdown. Kolom kuning (Daftar Modul & Tool Pengujian) dapat disesuaikan dengan sistem yang diuji."
-    ws["A1"].font = SUBTITLE_FONT
-
-    headers = list(MASTER_DATA.keys())
-    for col_idx, h in enumerate(headers, start=1):
-        c = ws.cell(3, col_idx, h)
-        c.font = HEADER_FONT
-        c.fill = NAVY_FILL
-        c.alignment = ALIGN_HEADER
-        c.border = THIN_BORDER
-
-        is_yellow = h in ("Daftar Modul", "Tool Pengujian")
-        for r_idx, item in enumerate(MASTER_DATA[h], start=4):
-            cell = ws.cell(r_idx, col_idx, item)
-            cell.font = BODY_FONT
-            cell.fill = YELLOW_FILL if is_yellow else WHITE_FILL
-            cell.alignment = ALIGN_LEFT_MID
-            cell.border = THIN_BORDER
-
-    widths = [18, 14, 14, 18, 14, 26, 34, 26]
-    for col_idx, w in enumerate(widths, start=1):
-        ws.column_dimensions[get_column_letter(col_idx)].width = w
-
-
-def _build_test_scenario(wb: Workbook, scenarios: list[tuple[str, ...]]) -> None:
-    ws = wb.create_sheet("Test Scenario")
-    ws["A1"] = "TEST SCENARIO"
+def _build_bug_sheet(wb: Workbook, bugs: list[dict[str, str]]) -> None:
+    ws = wb.create_sheet("Log Bug")
+    ws["A1"] = "Log Bug Selama Pengujian"
     ws["A1"].font = TITLE_FONT
-    ws["A2"] = "Satu skenario = satu kondisi/alur bisnis yang diuji (APA yang diuji). Kolom kuning diisi; kolom abu-abu terhitung otomatis dari sheet Test Case."
-    ws["A2"].font = SUBTITLE_FONT
-
-    headers = [
-        "ID Skenario", "Modul / Fitur", "Ref. Kebutuhan\n(Req ID / User Story)",
-        "Judul Skenario", "Deskripsi / Kondisi yang Diuji", "Tipe Pengujian",
-        "Prioritas", "Jml Test Case", "Pass", "Fail", "Blocked", "Not Run",
-        "Status Skenario", "Catatan",
-    ]
-    formula_cols = {8, 9, 10, 11, 12, 13}
-    for col_idx, h in enumerate(headers, start=1):
-        c = ws.cell(4, col_idx, h)
-        c.font = HEADER_FONT
-        c.fill = GREY_HEADER_FILL if col_idx in formula_cols else NAVY_FILL
-        c.alignment = ALIGN_HEADER
-        c.border = THIN_BORDER
-    ws.row_dimensions[4].height = 30
-
-    for r in range(5, 155):
-        for col_idx in range(1, 15):
-            cell = ws.cell(r, col_idx)
-            cell.font = BODY_FONT
-            cell.border = THIN_BORDER
-            cell.fill = GREY_FORMULA_FILL if col_idx in formula_cols else YELLOW_FILL
-            cell.alignment = ALIGN_CENTER if col_idx in {1, 3, 6, 7, 8, 9, 10, 11, 12, 13} else ALIGN_LEFT
-
-        ws.cell(r, 8).value = f'=IF($A{r}="","",COUNTIF(\'Test Case\'!$B:$B,$A{r}))'
-        ws.cell(r, 9).value = f'=IF($A{r}="","",COUNTIFS(\'Test Case\'!$B:$B,$A{r},\'Test Case\'!$M:$M,"Pass"))'
-        ws.cell(r, 10).value = f'=IF($A{r}="","",COUNTIFS(\'Test Case\'!$B:$B,$A{r},\'Test Case\'!$M:$M,"Fail"))'
-        ws.cell(r, 11).value = f'=IF($A{r}="","",COUNTIFS(\'Test Case\'!$B:$B,$A{r},\'Test Case\'!$M:$M,"Blocked"))'
-        ws.cell(r, 12).value = f'=IF($A{r}="","",H{r}-I{r}-J{r}-K{r})'
-        ws.cell(r, 13).value = f'=IF($A{r}="","",IF(H{r}=0,"Belum ada TC",IF(J{r}>0,"Fail",IF(K{r}>0,"Blocked",IF(L{r}>0,"In Progress","Pass")))))'
-
-    for idx, sc in enumerate(scenarios, start=5):
-        ts_id, mod, req, title, desc, ttype, prio, note = sc
-        ws.cell(idx, 1, ts_id)
-        ws.cell(idx, 2, mod)
-        ws.cell(idx, 3, req)
-        ws.cell(idx, 4, title)
-        ws.cell(idx, 5, desc)
-        ws.cell(idx, 6, ttype)
-        ws.cell(idx, 7, prio)
-        ws.cell(idx, 14, note)
-        ws.row_dimensions[idx].height = 46
-
-    ws.freeze_panes = "E5"
-    ws.auto_filter.ref = "A4:N154"
-
-    # Data Validations
-    dv_dup = DataValidation(type="custom", formula1="COUNTIF($A$5:$A$154,A5)=1", allow_blank=True)
-    dv_mod = DataValidation(type="list", formula1="=Master!$G$4:$G$23", allow_blank=True)
-    dv_type = DataValidation(type="list", formula1="=Master!$D$4:$D$12", allow_blank=True)
-    dv_prio = DataValidation(type="list", formula1="=Master!$B$4:$B$6", allow_blank=True)
-    for dv, rng in [(dv_dup, "A5:A154"), (dv_mod, "B5:B154"), (dv_type, "F5:F154"), (dv_prio, "G5:G154")]:
-        ws.add_data_validation(dv)
-        dv.add(rng)
-
-    # Conditional Formatting on Status Skenario (M5:M154)
-    for val, fill, font in [
-        ('"Pass"', PASS_FILL, PASS_FONT),
-        ('"Fail"', FAIL_FILL, FAIL_FONT),
-        ('"Blocked"', BLOCKED_FILL, BLOCKED_FONT),
-        ('"In Progress"', INPROG_FILL, INPROG_FONT),
-    ]:
-        ws.conditional_formatting.add("M5:M154", CellIsRule(operator="equal", formula=[val], fill=fill, font=font))
-
-    widths = [13, 28, 18, 34, 48, 16, 12, 13, 9, 9, 10, 10, 16, 38]
-    for col_idx, w in enumerate(widths, start=1):
-        ws.column_dimensions[get_column_letter(col_idx)].width = w
+    headers = ["ID Bug", "Tanggal", "Fitur / Layar", "Severity", "Ditemukan oleh", "Ringkasan Bug", "Perbaikan", "Status"]
+    for c, h in enumerate(headers, start=1):
+        ws.cell(3, c, h)
+    _style_header(ws, 3, len(headers))
+    for i, b in enumerate(bugs, start=4):
+        vals = [b["id"], b["date"], b["feature"], b["severity"], b["tool"], b["summary"], b["fix"], b["status"]]
+        for c, v in enumerate(vals, start=1):
+            cell = ws.cell(i, c, v)
+            cell.font, cell.border = BODY_FONT, BORDER
+            cell.alignment = CENTER if c in (1, 2, 4, 8) else WRAP_TOP
+        st = ws.cell(i, 8)
+        _style_status(st, "PASS" if b["status"].lower() == "fixed" else "FAIL")
+        ws.row_dimensions[i].height = 32
+    for col, w in zip("ABCDEFGH", [10, 12, 28, 10, 22, 52, 38, 10]):
+        ws.column_dimensions[col].width = w
 
 
-def _build_test_case(wb: Workbook, cases: list[dict[str, Any]]) -> None:
-    ws = wb.create_sheet("Test Case")
-    ws["A1"] = "TEST CASE"
-    ws["A1"].font = TITLE_FONT
-    ws["A2"] = "Satu test case = satu pengujian konkret (BAGAIMANA menguji). Pilih ID Skenario di kolom B agar Modul / Fitur terisi otomatis."
-    ws["A2"].font = SUBTITLE_FONT
-
-    headers = [
-        "ID Test Case", "ID Skenario", "Modul / Fitur", "Judul Test Case",
-        "Tipe Kasus", "Teknik Desain", "Prioritas", "Pre-kondisi",
-        "Langkah Pengujian", "Data Uji", "Expected Result", "Actual Result",
-        "Status", "Severity\n(jika Fail)", "ID Defect", "Tgl Eksekusi",
-        "Build / Versi", "Tool Pengujian", "Bukti / Catatan",
-    ]
-    for col_idx, h in enumerate(headers, start=1):
-        c = ws.cell(4, col_idx, h)
-        c.font = HEADER_FONT
-        c.fill = GREY_HEADER_FILL if col_idx == 3 else NAVY_FILL
-        c.alignment = ALIGN_HEADER
-        c.border = THIN_BORDER
-    ws.row_dimensions[4].height = 30
-
-    center_cols = {1, 2, 5, 7, 13, 14, 15, 16, 17, 18}
-    for r in range(5, 505):
-        for col_idx in range(1, 20):
-            cell = ws.cell(r, col_idx)
-            cell.font = BODY_FONT
-            cell.border = THIN_BORDER
-            cell.fill = GREY_FORMULA_FILL if col_idx == 3 else YELLOW_FILL
-            cell.alignment = ALIGN_CENTER if col_idx in center_cols else ALIGN_LEFT
-        ws.cell(r, 3).value = f'=IF($B{r}="","",IFERROR(INDEX(\'Test Scenario\'!$B:$B,MATCH($B{r},\'Test Scenario\'!$A:$A,0)),"ID tidak ditemukan"))'
-
-    for idx, tc in enumerate(cases, start=5):
-        ws.cell(idx, 1, tc["id"])
-        ws.cell(idx, 2, tc["ts_id"])
-        ws.cell(idx, 4, tc["title"])
-        ws.cell(idx, 5, tc["case_type"])
-        ws.cell(idx, 6, tc["technique"])
-        ws.cell(idx, 7, tc["priority"])
-        ws.cell(idx, 8, tc["precond"])
-        ws.cell(idx, 9, tc["steps"])
-        ws.cell(idx, 10, tc["test_data"])
-        ws.cell(idx, 11, tc["expected"])
-        ws.cell(idx, 12, tc["actual"])
-        ws.cell(idx, 13, tc["status"])
-        ws.cell(idx, 14, tc.get("severity"))
-        ws.cell(idx, 15, tc.get("defect_id"))
-        ws.cell(idx, 16, tc["exec_date"])
-        ws.cell(idx, 17, tc["build"])
-        ws.cell(idx, 18, tc["tool"])
-        ws.cell(idx, 19, tc["evidence"])
-        ws.row_dimensions[idx].height = 58
-
-    ws.freeze_panes = "E5"
-    ws.auto_filter.ref = "A4:S504"
-
-    # Data Validations
-    dvs = [
-        (DataValidation(type="custom", formula1="COUNTIF($A$5:$A$504,A5)=1", allow_blank=True), "A5:A504"),
-        (DataValidation(type="list", formula1="='Test Scenario'!$A$5:$A$154", allow_blank=True), "B5:B504"),
-        (DataValidation(type="list", formula1="=Master!$E$4:$E$5", allow_blank=True), "E5:E504"),
-        (DataValidation(type="list", formula1="=Master!$F$4:$F$10", allow_blank=True), "F5:F504"),
-        (DataValidation(type="list", formula1="=Master!$B$4:$B$6", allow_blank=True), "G5:G504"),
-        (DataValidation(type="list", formula1="=Master!$A$4:$A$7", allow_blank=True), "M5:M504"),
-        (DataValidation(type="list", formula1="=Master!$C$4:$C$7", allow_blank=True), "N5:N504"),
-        (DataValidation(type="list", formula1="=Master!$H$4:$H$6", allow_blank=True), "R5:R504"),
-    ]
-    for dv, rng in dvs:
-        ws.add_data_validation(dv)
-        dv.add(rng)
-
-    # Conditional Formatting
-    ws.conditional_formatting.add("C5:C504", CellIsRule(operator="equal", formula=['"ID tidak ditemukan"'], fill=FAIL_FILL, font=FAIL_FONT))
-    for val, fill, font in [
-        ('"Pass"', PASS_FILL, PASS_FONT),
-        ('"Fail"', FAIL_FILL, FAIL_FONT),
-        ('"Blocked"', BLOCKED_FILL, BLOCKED_FONT),
-    ]:
-        ws.conditional_formatting.add("M5:M504", CellIsRule(operator="equal", formula=[val], fill=fill, font=font))
-    ws.conditional_formatting.add("N5:O504", FormulaRule(formula=['AND($M5="Fail",N5="")'], fill=WARN_RED_FILL))
-
-    widths = [13, 13, 28, 34, 12, 22, 11, 28, 42, 26, 36, 36, 12, 14, 13, 14, 15, 24, 38]
-    for col_idx, w in enumerate(widths, start=1):
-        ws.column_dimensions[get_column_letter(col_idx)].width = w
-
-
-def _build_ringkasan(wb: Workbook) -> None:
-    ws = wb.create_sheet("Ringkasan")
-    ws["A1"] = "RINGKASAN HASIL PENGUJIAN"
-    ws["A1"].font = TITLE_FONT
-    ws["A2"] = "Seluruh angka terhitung otomatis — jangan diketik manual."
-    ws["A2"].font = SUBTITLE_FONT
-
-    # Meta row 3
-    for col, txt, is_formula in [
-        (1, "Sistem:", False), (2, "='Info Proyek'!B4", True),
-        (3, "Build:", False), (4, "='Info Proyek'!B5", True),
-        (5, "Siklus:", False), (6, "='Info Proyek'!B6", True),
-    ]:
-        c = ws.cell(3, col, txt)
-        c.font = BOLD_FONT if not is_formula else BODY_FONT
-        c.alignment = ALIGN_LEFT_MID
-
-    # Status Eksekusi table (A5:C11)
-    for col, h in [(1, "Status Eksekusi"), (2, "Jumlah"), (3, "%")]:
-        c = ws.cell(5, col, h)
-        c.font = HEADER_FONT
-        c.fill = NAVY_FILL
-        c.alignment = ALIGN_HEADER
-        c.border = THIN_BORDER
-
-    status_rows = [
-        (6, "Pass", '=COUNTIF(\'Test Case\'!$M$5:$M$504,"Pass")', '=IF($B$10=0,0,B6/$B$10)'),
-        (7, "Fail", '=COUNTIF(\'Test Case\'!$M$5:$M$504,"Fail")', '=IF($B$10=0,0,B7/$B$10)'),
-        (8, "Blocked", '=COUNTIF(\'Test Case\'!$M$5:$M$504,"Blocked")', '=IF($B$10=0,0,B8/$B$10)'),
-        (9, "Not Run", '=COUNTIF(\'Test Case\'!$M$5:$M$504,"Not Run")', '=IF($B$10=0,0,B9/$B$10)'),
-        (10, "Total Test Case", '=SUMPRODUCT(--(\'Test Case\'!$A$5:$A$504<>""))', '=IF(B10=0,0,1)'),
-        (11, "Status kosong (belum diisi)", "=B10-SUM(B6:B9)", None),
-    ]
-    for r, label, f_cnt, f_pct in status_rows:
-        c1 = ws.cell(r, 1, label)
-        c2 = ws.cell(r, 2, f_cnt)
-        c3 = ws.cell(r, 3, f_pct)
-        for c in (c1, c2, c3):
-            c.font = BOLD_FONT if r == 10 else BODY_FONT
-            c.fill = SECTION_FILL if r == 10 else GREY_FORMULA_FILL
-            c.border = THIN_BORDER
-        c1.alignment = ALIGN_LEFT_MID
-        c2.alignment = ALIGN_CENTER_MID
-        c3.alignment = ALIGN_CENTER_MID
-        if f_pct:
-            c3.number_format = "0.0%"
-
-    # Indikator table (E5:G12)
-    for col, h in [(5, "Indikator"), (6, "Nilai"), (7, "Rumus")]:
-        c = ws.cell(5, col, h)
-        c.font = HEADER_FONT
-        c.fill = NAVY_FILL
-        c.alignment = ALIGN_HEADER
-        c.border = THIN_BORDER
-
-    indikator_rows = [
-        (6, "Progres Eksekusi", "=IF(B10=0,0,(B6+B7)/B10)", "(Pass+Fail) / Total", "0.0%"),
-        (7, "Pass Rate (dari yang dieksekusi)", "=IF((B6+B7)=0,0,B6/(B6+B7))", "Pass / (Pass+Fail)", "0.0%"),
-        (8, "Jumlah Test Scenario", '=SUMPRODUCT(--(\'Test Scenario\'!$A$5:$A$154<>""))', "Hitung ID Skenario", "0"),
-        (9, "Skenario tanpa Test Case", '=COUNTIF(\'Test Scenario\'!$M$5:$M$154,"Belum ada TC")', "Celah cakupan", "0"),
-        (10, "Defect terbuka Critical", '=COUNTIFS(\'Test Case\'!$M$5:$M$504,"Fail",\'Test Case\'!$N$5:$N$504,"Critical")', "Fail × Critical", "0"),
-        (11, "Defect terbuka Major", '=COUNTIFS(\'Test Case\'!$M$5:$M$504,"Fail",\'Test Case\'!$N$5:$N$504,"Major")', "Fail × Major", "0"),
-        (12, "TC Fail tanpa ID Defect", '=COUNTIFS(\'Test Case\'!$M$5:$M$504,"Fail",\'Test Case\'!$O$5:$O$504,"")', "Harus 0", "0"),
-    ]
-    for r, label, fml, desc, num_fmt in indikator_rows:
-        c1, c2, c3 = ws.cell(r, 5, label), ws.cell(r, 6, fml), ws.cell(r, 7, desc)
-        for c in (c1, c2, c3):
-            c.font = BODY_FONT
-            c.fill = GREY_FORMULA_FILL
-            c.border = THIN_BORDER
-        c1.alignment = ALIGN_LEFT_MID
-        c2.alignment = ALIGN_CENTER_MID
-        c2.font = BOLD_FONT
-        c2.number_format = num_fmt
-        c3.alignment = ALIGN_LEFT_MID
-
-    # Rekap per Modul (A14:G25)
-    ws["A14"] = "Rekap per Modul (mengikuti daftar modul di sheet Master)"
-    ws["A14"].font = SECTION_FONT
-    for col, h in enumerate(["Modul", "Total TC", "Pass", "Fail", "Blocked", "Not Run", "Pass Rate"], start=1):
-        c = ws.cell(15, col, h)
-        c.font = HEADER_FONT
-        c.fill = NAVY_FILL
-        c.alignment = ALIGN_HEADER
-        c.border = THIN_BORDER
-
-    for offset in range(10):
-        r = 16 + offset
-        m_row = 4 + offset
-        vals = [
-            f'=IF(Master!$G${m_row}="","",Master!$G${m_row})',
-            f'=IF($A{r}="","",COUNTIF(\'Test Case\'!$C$5:$C$504,$A{r}))',
-            f'=IF($A{r}="","",COUNTIFS(\'Test Case\'!$C$5:$C$504,$A{r},\'Test Case\'!$M$5:$M$504,"Pass"))',
-            f'=IF($A{r}="","",COUNTIFS(\'Test Case\'!$C$5:$C$504,$A{r},\'Test Case\'!$M$5:$M$504,"Fail"))',
-            f'=IF($A{r}="","",COUNTIFS(\'Test Case\'!$C$5:$C$504,$A{r},\'Test Case\'!$M$5:$M$504,"Blocked"))',
-            f'=IF($A{r}="","",B{r}-C{r}-D{r}-E{r})',
-            f'=IF($A{r}="","",IF((C{r}+D{r})=0,"-",C{r}/(C{r}+D{r})))',
-        ]
-        for col, v in enumerate(vals, start=1):
-            c = ws.cell(r, col, v)
-            c.font = BODY_FONT
-            c.fill = GREY_FORMULA_FILL
-            c.border = THIN_BORDER
-            c.alignment = ALIGN_LEFT_MID if col == 1 else ALIGN_CENTER_MID
-            if col == 7:
-                c.number_format = "0.0%"
-
-    # Rekap per Prioritas (I14:M18)
-    ws["I14"] = "Rekap per Prioritas"
-    ws["I14"].font = SECTION_FONT
-    for offset, h in enumerate(["Prioritas", "Total", "Pass", "Fail", "Belum Selesai"]):
-        c = ws.cell(15, 9 + offset, h)
-        c.font = HEADER_FONT
-        c.fill = NAVY_FILL
-        c.alignment = ALIGN_HEADER
-        c.border = THIN_BORDER
-
-    for idx, prio in enumerate(["Tinggi", "Sedang", "Rendah"]):
-        r = 16 + idx
-        vals = [
-            prio,
-            f"=COUNTIF('Test Case'!$G$5:$G$504,I{r})",
-            f'=COUNTIFS(\'Test Case\'!$G$5:$G$504,I{r},\'Test Case\'!$M$5:$M$504,"Pass")',
-            f'=COUNTIFS(\'Test Case\'!$G$5:$G$504,I{r},\'Test Case\'!$M$5:$M$504,"Fail")',
-            f"=J{r}-K{r}-L{r}",
-        ]
-        for offset, v in enumerate(vals):
-            c = ws.cell(r, 9 + offset, v)
-            c.font = BODY_FONT
-            c.fill = GREY_FORMULA_FILL
-            c.border = THIN_BORDER
-            c.alignment = ALIGN_LEFT_MID if offset == 0 else ALIGN_CENTER_MID
-
-    # Rekap per Tool Pengujian (I20:O24)
-    ws["I20"] = "Rekap per Tool Pengujian (mengikuti sheet Master)"
-    ws["I20"].font = SECTION_FONT
-    for offset, h in enumerate(["Tool Pengujian", "Total TC", "Pass", "Fail", "Blocked", "Not Run", "Pass Rate"]):
-        c = ws.cell(21, 9 + offset, h)
-        c.font = HEADER_FONT
-        c.fill = NAVY_FILL
-        c.alignment = ALIGN_HEADER
-        c.border = THIN_BORDER
-
-    for idx in range(len(MASTER_DATA["Tool Pengujian"])):
-        r = 22 + idx
-        m_row = 4 + idx
-        vals = [
-            f'=IF(Master!$H${m_row}="","",Master!$H${m_row})',
-            f'=IF($I{r}="","",COUNTIF(\'Test Case\'!$R$5:$R$504,$I{r}))',
-            f'=IF($I{r}="","",COUNTIFS(\'Test Case\'!$R$5:$R$504,$I{r},\'Test Case\'!$M$5:$M$504,"Pass"))',
-            f'=IF($I{r}="","",COUNTIFS(\'Test Case\'!$R$5:$R$504,$I{r},\'Test Case\'!$M$5:$M$504,"Fail"))',
-            f'=IF($I{r}="","",COUNTIFS(\'Test Case\'!$R$5:$R$504,$I{r},\'Test Case\'!$M$5:$M$504,"Blocked"))',
-            f'=IF($I{r}="","",J{r}-K{r}-L{r}-M{r})',
-            f'=IF($I{r}="","",IF((K{r}+L{r})=0,"-",K{r}/(K{r}+L{r})))',
-        ]
-        for offset, v in enumerate(vals):
-            c = ws.cell(r, 9 + offset, v)
-            c.font = BODY_FONT
-            c.fill = GREY_FORMULA_FILL
-            c.border = THIN_BORDER
-            c.alignment = ALIGN_LEFT_MID if offset == 0 else ALIGN_CENTER_MID
-            if offset == 6:
-                c.number_format = "0.0%"
-
-    ws["A27"] = "Catatan: Pass Rate dihitung dari TC yang sudah dieksekusi (Pass+Fail); Blocked tidak dihitung sebagai eksekusi."
-    ws["A27"].font = SUBTITLE_FONT
-
-    col_widths = {
-        "A": 34, "B": 12, "C": 10, "D": 10, "E": 30, "F": 14, "G": 22,
-        "H": 3, "I": 28, "J": 10, "K": 10, "L": 10, "M": 14, "N": 10, "O": 12,
-    }
-    for col_letter, w in col_widths.items():
-        ws.column_dimensions[col_letter].width = w
-
-
+# ============================================================
+# EXPORT
+# ============================================================
 def export_excel(results: dict[str, Any] | None = None, out_path: Path = DEFAULT_OUT) -> Path:
-    """Bangun workbook QC 6-sheet ISO/ISTQB secara mandiri dan simpan ke out_path."""
-    exec_date = datetime.now().strftime("%d/%m/%Y")
-    build = "v1.0.0-final"
-    cases = _default_test_cases(exec_date=exec_date, build=build)
-    info_rows = list(DEFAULT_INFO_PROYEK)
+    """results (opsional), contoh dari conftest.py:
+    {
+      "executed_at": "2026-12-14 00:36",
+      "device": "...",
+      "appium": {"test_tc01_onboarding": {"status": "PASS", "durasi": 6.2}, ...},
+      "appium_total_durasi": 242.3,
+    }
+    """
+    meta = dict(META)
+    tools_meta = deepcopy(TOOLS)
+    appium = deepcopy(APPIUM_CASES)
+    flutter = deepcopy(FLUTTER_CASES)
+    espresso = deepcopy(ESPRESSO_CASES)
+    flutter_unit = deepcopy(FLUTTER_UNIT_CASES)
+    backend_pytest = deepcopy(BACKEND_PYTEST_CASES)
+    for c in appium + flutter + espresso + flutter_unit + backend_pytest:
+        c.setdefault("status", "PASS")
+        c.setdefault("durasi", None)
+    espresso[0]["durasi"] = tools_meta["Espresso"]["total_durasi"]
 
-    # Jika dipanggil dengan JSON hasil run baru, sinkronkan tanggal/perangkat/status per tool atau ID
     if results:
+        if results.get("executed_at"):
+            meta["executed_at"] = results["executed_at"]
         if results.get("device"):
-            info_rows = [
-                (k, f"Flutter 3.x (Dart >= 3.13.1), {results['device']}, {results.get('backend', 'FastAPI + Neon PostgreSQL')}, Espresso, Appium UiAutomator2, Flutter integration_test" if k.startswith("Lingkungan Uji") else v)
-                for k, v in info_rows
-            ]
-        overrides = {str(c.get("id", "")).upper(): c for c in results.get("cases", [])}
-        for tc in cases:
-            ov = overrides.get(tc["id"].upper())
-            if ov:
-                st = str(ov.get("status", tc["status"])).strip().capitalize()
-                if st in ("Pass", "Fail", "Blocked", "Not Run"):
-                    tc["status"] = st
-                if ov.get("note"):
-                    tc["evidence"] = str(ov["note"])
+            meta["device"] = results["device"]
+        run = results.get("appium", {})
+        for c in appium:
+            if c["fungsi"] in run:
+                r = run[c["fungsi"]]
+                c["status"] = str(r.get("status", c["status"])).upper()
+                c["durasi"] = r.get("durasi")
+                if c["status"] != "PASS":
+                    c["actual"] = r.get("pesan") or f"Test berstatus {c['status']} (lihat log pytest)"
+        if results.get("appium_total_durasi") is not None:
+            tools_meta["Appium"]["total_durasi"] = results["appium_total_durasi"]
+
+    data = {
+        "Appium": appium,
+        "Flutter integration_test": flutter,
+        "Espresso": espresso,
+        "Flutter Unit & Widget": flutter_unit,
+        "Backend Pytest": backend_pytest,
+    }
 
     wb = Workbook()
-    _build_petunjuk(wb)
-    _build_info_proyek(wb, info_rows)
-    _build_test_scenario(wb, DEFAULT_SCENARIOS)
-    _build_test_case(wb, cases)
-    _build_ringkasan(wb)
-    _build_master(wb)
+    _build_ringkasan(wb, meta, tools_meta, data)
+    for tool, cases in data.items():
+        _build_tool_sheet(wb, tool, tools_meta[tool], cases)
+    _build_bug_sheet(wb, BUGS)
 
+    out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(out_path)
     return out_path
 
 
 if __name__ == "__main__":
-    args = sys.argv[1:]
-    results_data: dict[str, Any] | None = None
-    output_file = DEFAULT_OUT
-
-    if len(args) >= 2 and args[0] == "--results":
-        results_data = json.loads(Path(args[1]).read_text(encoding="utf-8"))
-        if len(args) >= 3:
-            output_file = Path(args[2])
-    elif len(args) == 1:
-        p = Path(args[0])
-        if p.suffix.lower() == ".json":
-            results_data = json.loads(p.read_text(encoding="utf-8"))
-        else:
-            output_file = p
-
-    saved = export_excel(results_data, out_path=output_file)
-    print(f"Saved 6-sheet ISO/ISTQB Excel report: {saved}")
+    target = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_OUT
+    print(f"Saved Excel report: {export_excel(out_path=target)}")

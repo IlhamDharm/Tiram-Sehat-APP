@@ -56,6 +56,21 @@ def build_driver():
 
 @pytest.fixture(scope="module")
 def driver():
+    # Warm-up backend & Neon PostgreSQL agar tidak cold-start (>5 detik) saat login di HP
+    try:
+        import json, urllib.request
+        req = urllib.request.Request(
+            "http://127.0.0.1:8000/api/v1/auth/login",
+            data=json.dumps({
+                "identifier": PENGELOLA_PHONE,
+                "pin": PENGELOLA_PIN,
+                "role": "pengelola",
+            }).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        urllib.request.urlopen(req, timeout=20).read()
+    except Exception:
+        pass
     drv = build_driver()
     drv.implicitly_wait(0)
     yield drv
@@ -378,13 +393,30 @@ def test_tc06_riwayat_dan_inspeksi_manual(driver):
 def test_tc06b_scan_kamera(driver):
     """APP-09: Buka halaman Scan Kamera, verifikasi panduan jarak, tombol Makro & Galeri, lalu kembali."""
     wait = WebDriverWait(driver, 15)
-    find_by_desc_or_text(wait, "Scan").click()
-    time.sleep(1.0)
-    # Tangani dialog izin kamera Android jika muncul pertama kali
+    # Klik tombol "Scan" di BottomNav (pakai elemen paling bawah agar tidak salah klik teks "Scan" di Riwayat)
+    WebDriverWait(driver, 10, poll_frequency=0.2).until(
+        lambda d: len(d.find_elements(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            'new UiSelector().descriptionContains("Scan")',
+        )) > 0
+    )
+    scan_els = driver.find_elements(
+        AppiumBy.ANDROID_UIAUTOMATOR,
+        'new UiSelector().descriptionContains("Scan")',
+    )
+    max(scan_els, key=lambda el: el.location["y"]).click()
+    time.sleep(1.2)
+    # Tangani dialog izin kamera Android (dialog sistem memakai atribut text, bukan content-desc)
     for perm_label in ("Saat aplikasi digunakan", "While using the app", "Izinkan", "Allow"):
         try:
-            find_by_desc_or_text(WebDriverWait(driver, 1.5, poll_frequency=0.2), perm_label).click()
-            time.sleep(0.8)
+            el = WebDriverWait(driver, 1.0, poll_frequency=0.2).until(
+                EC.presence_of_element_located((
+                    AppiumBy.ANDROID_UIAUTOMATOR,
+                    f'new UiSelector().textContains("{perm_label}")',
+                ))
+            )
+            el.click()
+            time.sleep(1.0)
             break
         except Exception:
             pass
@@ -395,15 +427,23 @@ def test_tc06b_scan_kamera(driver):
         find_by_desc_or_text(wait, "Makro")
         find_by_desc_or_text(wait, "Galeri")
     finally:
-        # Tap tombol panah kembali di kiri atas ScanScreen (sejajar vertikal dengan pill Jarak Optimal)
+        # Pastikan Feature Tour Scan tidak menghalangi tap tombol kembali
         size = driver.get_window_size()
         back_x = int(size["width"] * 0.12)
-        if dist_el is not None:
-            back_y = dist_el.location["y"] + dist_el.size["height"] // 2
-        else:
-            back_y = int(size["height"] * 0.08)
-        driver.tap([(back_x, back_y)], 120)
-        time.sleep(1.0)
+        back_y = (
+            dist_el.location["y"] + dist_el.size["height"] // 2
+            if dist_el is not None
+            else int(size["height"] * 0.08)
+        )
+        for _ in range(2):
+            dismiss_tour_if_visible(driver)
+            driver.tap([(back_x, back_y)], 120)
+            time.sleep(1.0)
+            try:
+                find_by_desc_or_text(WebDriverWait(driver, 4, poll_frequency=0.2), "Profil")
+                return
+            except Exception:
+                pass
         find_by_desc_or_text(wait, "Profil")
 
 
@@ -467,7 +507,7 @@ def test_tc08_role_petani_hanya_lihat(driver):
     time.sleep(0.4)
     find_by_desc_or_text(wait, "Selamat Datang, Petani!")
 
-    login_with_ime(driver, EXISTING_FARMER_PHONE, EXISTING_FARMER_PIN)
+    login_with_ime(driver, TEST_FARMER_PHONE, TEST_FARMER_PIN)
     find_by_desc_or_text(WebDriverWait(driver, 25), "Beranda")
     time.sleep(1.5)
     dismiss_tour_if_visible(driver)
