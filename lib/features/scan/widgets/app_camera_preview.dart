@@ -32,19 +32,14 @@ class AppCameraPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 1. Jika ada foto hasil jepretan / pilihan galeri, tampilkan freeze-frame
-    if (capturedBytes != null) {
-      return Image.memory(
-        capturedBytes!,
-        fit: BoxFit.cover,
-        width: double.infinity,
-        height: double.infinity,
-      );
-    }
+    // Preview kamera tetap terpasang (mounted) walau ada foto hasil jepretan.
+    // Foto ditumpuk di atasnya agar texture kamera tidak dilepas-pasang dan
+    // tidak "beku" saat pengguna ingin memindai baglog berikutnya.
+    final Widget livePreview;
 
-    // 2. Jika controller kamera siap dan tidak error, tampilkan live preview
+    // 1. Jika controller kamera siap dan tidak error, tampilkan live preview
     if (isInitialized && controller != null && !controller!.value.hasError) {
-      return LayoutBuilder(
+      livePreview = LayoutBuilder(
         builder: (context, constraints) {
           final isLandscape =
               MediaQuery.of(context).orientation == Orientation.landscape;
@@ -66,138 +61,166 @@ class AppCameraPreview extends StatelessWidget {
           );
         },
       );
-    }
-
-    // 3. Fallback: placeholder dengan status loading atau pesan error ramah pengguna
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        const CameraPreviewPlaceholder(),
-        if (isLoading)
-          Container(
-            color: Colors.black.withValues(alpha: 0.5),
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(
-                    width: 38,
-                    height: 38,
-                    child: CircularProgressIndicator(
-                      color: AppColors.primary400,
-                      strokeWidth: 3,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.s4),
-                  Text(
-                    'Menyiapkan kamera...',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          )
-        else if (errorMessage != null)
-          Container(
-            color: Colors.black.withValues(alpha: 0.65),
-            padding: const EdgeInsets.symmetric(horizontal: 28),
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.all(AppSpacing.s5),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                  boxShadow: AppShadows.raised,
-                ),
+    } else {
+      // 2. Fallback: placeholder dengan status loading atau pesan error ramah
+      livePreview = Stack(
+        fit: StackFit.expand,
+        children: [
+          const CameraPreviewPlaceholder(),
+          if (isLoading)
+            Container(
+              color: Colors.black.withValues(alpha: 0.5),
+              child: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: const BoxDecoration(
-                        color: AppColors.warning100,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.videocam_off_rounded,
-                        color: AppColors.warning500,
-                        size: 32,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.s3),
-                    Text(
-                      'Kamera Tidak Tersedia',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.s2),
-                    Text(
-                      errorMessage!,
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w400,
-                        color: AppColors.textSecondary,
-                        height: 1.4,
+                    const SizedBox(
+                      width: 38,
+                      height: 38,
+                      child: CircularProgressIndicator(
+                        color: AppColors.primary400,
+                        strokeWidth: 3,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.s4),
-                    Row(
-                      children: [
-                        if (onRetry != null)
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: onRetry,
-                              icon: const Icon(Icons.refresh_rounded, size: 18),
-                              label: const Text('Coba Lagi'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppColors.primary800,
-                                side: const BorderSide(
-                                  color: AppColors.surfaceInset,
-                                ),
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius:
-                                      BorderRadius.circular(AppRadius.button),
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (onRetry != null && onPickGallery != null)
-                          const SizedBox(width: AppSpacing.s2),
-                        if (onPickGallery != null)
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: onPickGallery,
-                              icon: const Icon(Icons.photo_library_rounded, size: 18),
-                              label: const Text('Galeri'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primary600,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius:
-                                      BorderRadius.circular(AppRadius.button),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
+                    Text(
+                      'Menyiapkan kamera...',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
                     ),
                   ],
                 ),
               ),
+            )
+          else if (errorMessage != null)
+            Container(
+              color: Colors.black.withValues(alpha: 0.65),
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.all(AppSpacing.s5),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(AppRadius.card),
+                    boxShadow: AppShadows.raised,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: const BoxDecoration(
+                          color: AppColors.warning100,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.videocam_off_rounded,
+                          color: AppColors.warning500,
+                          size: 32,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.s3),
+                      Text(
+                        'Kamera Tidak Tersedia',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.s2),
+                      Text(
+                        errorMessage!,
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w400,
+                          color: AppColors.textSecondary,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.s4),
+                      Row(
+                        children: [
+                          if (onRetry != null)
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: onRetry,
+                                icon: const Icon(
+                                  Icons.refresh_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('Coba Lagi'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.primary800,
+                                  side: const BorderSide(
+                                    color: AppColors.surfaceInset,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.button,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (onRetry != null && onPickGallery != null)
+                            const SizedBox(width: AppSpacing.s2),
+                          if (onPickGallery != null)
+                            Expanded(
+                              child: ElevatedButton.icon(
+                                onPressed: onPickGallery,
+                                icon: const Icon(
+                                  Icons.photo_library_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('Galeri'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primary600,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.button,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
+        ],
+      );
+    }
+
+    // 3. Freeze-frame foto hasil jepretan / pilihan galeri ditumpuk di atas
+    // preview kamera yang tetap hidup.
+    if (capturedBytes == null) return livePreview;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        livePreview,
+        Image.memory(
+          capturedBytes!,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+        ),
       ],
     );
   }
