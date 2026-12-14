@@ -1,4 +1,4 @@
-"""Local TFLite inference service for TiramSehat unified YOLOv8n + MobileNetV2 v8 model."""
+"""Local TFLite inference service for TiramSehat unified YOLOv8n + MobileNetV2 v8.8.1 model."""
 from __future__ import annotations
 
 import asyncio
@@ -20,26 +20,44 @@ _MODEL_DIR = Path(__file__).resolve().parents[2] / "model"
 DEFAULT_MODEL_PATH = _MODEL_DIR / "tiramsehat_unified_yolo_mobilenetv2.tflite"
 DEFAULT_LABELS: tuple[str, ...] = ("blackmold", "greenmold", "healthy")
 
-_BAGLOG_CONF_MIN = 0.11
-_CLOSEUP_BAGLOG_MIN = 0.02
-_BLACKMOLD_TOP1_MIN = 0.78
-_BLACKMOLD_MARGIN_MIN = 0.65
-_OTHER_TOP1_MIN = 0.68
-_OTHER_MARGIN_MIN = 0.38
-_BORDERLINE_MOLD_SUM_MIN = 0.85
+# Layer 2 — Unified Gate v8.8.1 (Fusi Bentuk YOLO + Auxiliary Texture Head)
+_UNIFIED_MAIN_BAGLOG_MIN = 0.22
+_CLOSEUP_BAGLOG_MIN = 0.14
+_CLOSEUP_MOLD_TOP1_MIN = 0.65
+_CLOSEUP_MOLD_MARGIN_MIN = 0.35
+_CLOSEUP_MOLD_SUM_MIN = 0.80
+_CLOSEUP_MOLD_SUM_MARGIN_MIN = 0.25
+_CLOSEUP_HEALTHY_TOP1_MIN = 0.82
+_CLOSEUP_HEALTHY_MARGIN_MIN = 0.60
+
+# Layer 1 — Physical Surface Guard (Saturation-Aware Color + Neon-Green + Grain)
 _MAX_ALIEN_COLOR_RATIO = 0.15
+_MAX_NEON_GREEN_RATIO = 0.06
+_MIN_GRAIN_SCORE = 2.60
+
+# Layer 3 — Diagnosis Confidence Gate (termasuk Opsi A dominasi jamur)
 _DIAG_MAX_CONF_MIN = 0.48
-_DIAG_MOLD_SUM_MIN = 0.58
+_DIAG_MARGIN_MIN = 0.25
+_DIAG_MOLD_CONF_MIN = 0.50
+_DIAG_MOLD_SUM_CONF_MIN = 0.60
+_DIAG_MOLD_CONF_MARGIN_MIN = 0.14
+_DIAG_MOLD_SUM_MIN = 0.65
+_DIAG_MOLD_SUM_MARGIN_MIN = 0.20
+_DIAG_MOLD_DOM_SUM_MIN = 0.72
+_DIAG_MOLD_DOM_VS_HEALTHY_MIN = 0.45
+_DIAG_MOLD_DOM_MARGIN_MIN = 0.10
 
 
 class PredictionResult(BaseModel):
-    """Normalized ML classification & 3-layer Dual-Gate validation result."""
+    """Normalized ML classification & 4-layer Unified Gate v8.8.1 validation result."""
 
     label: str
     confidence: float
     probabilities: dict[str, float] = {}
     model_version: str = settings.ML_MODEL_VERSION
     color_ok: bool = True
+    grain_ok: bool = True
+    grain_score: float | None = None
     is_baglog: bool = True
     is_valid: bool = True
     baglog_confidence: float | None = None
@@ -129,31 +147,99 @@ def load_model() -> bool:
             return False
 
 
-def is_plausible_baglog_color(sq416_rgb: np.ndarray) -> bool:
-    """Layer 1 Color Guard: reject images with >15% alien colors in center 50%."""
-    patch = sq416_rgb[104:312:4, 104:312:4]
+def _center_roi_float32(sq_rgb: np.ndarray) -> np.ndarray | None:
+    """Extract the centered 50% patch as float32 without extra copies on empty inputs."""
+    if sq_rgb.ndim < 3 or sq_rgb.shape[0] < 4 or sq_rgb.shape[1] < 4:
+        return None
+    h, w = sq_rgb.shape[:2]
+    patch = sq_rgb[h // 4 : (3 * h) // 4, w // 4 : (3 * w) // 4]
     if patch.size == 0:
-        return True
-    r = patch[:, :, 0].astype(np.int32)
-    g = patch[:, :, 1].astype(np.int32)
-    b = patch[:, :, 2].astype(np.int32)
-    is_blue_cyan = (b - r > 18) & (b - g > 10)
-    is_bright_red_pink = (r > 150) & (r - g > 55) & (b > 70)
-    is_vivid_red_orange = (r > 165) & (r - g > 75) & (r - b > 90)
-    is_vivid_yellow = (r > 145) & (g > 125) & (b < 85) & (r - b > 80) & (g - b > 65)
-    alien_mask = (
-        is_blue_cyan | is_bright_red_pink | is_vivid_red_orange | is_vivid_yellow
+        return None
+    return patch.astype(np.float32)
+
+
+def _compute_color_guard_ratios(sq_rgb: np.ndarray) -> tuple[float, float]:
+    """Compute saturation-aware alien color ratio and neon-green plastic ratio."""
+    patch = _center_roi_float32(sq_rgb)
+    if patch is None:
+        return 0.0, 0.0
+
+    r = patch[:, :, 0]
+    g = patch[:, :, 1]
+    b = patch[:, :, 2]
+
+    cmax = np.maximum(np.maximum(r, g), b)
+    cmin = np.minimum(np.minimum(r, g), b)
+    sat = np.where(cmax > 0.0, (cmax - cmin) / np.maximum(cmax, 1e-6), 0.0)
+
+    is_blue_cyan = ((b - r) > 30.0) & ((b - g) > 15.0) & (sat >= 0.35)
+    is_bright_red_pink = (r > 150.0) & ((r - g) > 55.0) & (b > 70.0) & (sat >= 0.35)
+    is_vivid_red_orange = (
+        (r > 170.0) & ((r - g) > 80.0) & ((r - b) > 95.0) & (sat >= 0.50)
     )
-    alien_ratio = float(np.mean(alien_mask))
-    return alien_ratio <= _MAX_ALIEN_COLOR_RATIO
+    is_neon_green = (g > 150.0) & ((g - r) > 55.0) & ((g - b) > 55.0) & (sat >= 0.65)
+
+    alien_mask = (
+        is_blue_cyan | is_bright_red_pink | is_vivid_red_orange | is_neon_green
+    )
+    return float(np.mean(alien_mask)), float(np.mean(is_neon_green))
+
+
+def is_plausible_baglog_color(sq416_rgb: np.ndarray) -> bool:
+    """Layer 1A Color Guard: reject >15% alien colors or >6% neon-green in center 50%."""
+    alien_ratio, neon_green_ratio = _compute_color_guard_ratios(sq416_rgb)
+    return (
+        alien_ratio <= _MAX_ALIEN_COLOR_RATIO
+        and neon_green_ratio <= _MAX_NEON_GREEN_RATIO
+    )
+
+
+def compute_micro_texture_grain(sq416_rgb: np.ndarray) -> float:
+    """Compute center-50% first-order luminance gradient (sawdust micro-texture grain)."""
+    patch = _center_roi_float32(sq416_rgb)
+    if patch is None or patch.shape[0] < 2 or patch.shape[1] < 2:
+        return 0.0
+
+    gray = 0.299 * patch[:, :, 0] + 0.587 * patch[:, :, 1] + 0.114 * patch[:, :, 2]
+    gx = float(np.mean(np.abs(gray[:, 1:] - gray[:, :-1])))
+    gy = float(np.mean(np.abs(gray[1:, :] - gray[:-1, :])))
+    return 0.5 * (gx + gy)
+
+
+def has_plausible_baglog_grain(sq416_rgb: np.ndarray) -> bool:
+    """Layer 1B Grain Guard: reject smooth/blank/synthetic flat surfaces (grain < 2.60)."""
+    return compute_micro_texture_grain(sq416_rgb) >= _MIN_GRAIN_SCORE
+
+
+def _build_physical_rejection_reason(
+    alien_ratio: float,
+    neon_green_ratio: float,
+    grain_score: float,
+) -> str | None:
+    """Return a concise Layer 1 rejection detail matching notebook v8.8.1 priority."""
+    if neon_green_ratio > _MAX_NEON_GREEN_RATIO:
+        return (
+            f"Warna hijau neon/plastik terdeteksi ({neon_green_ratio * 100:.1f}%)"
+        )
+    if alien_ratio > _MAX_ALIEN_COLOR_RATIO:
+        return f"Warna dominan tidak sesuai karakter baglog ({alien_ratio * 100:.1f}%)"
+    if grain_score < _MIN_GRAIN_SCORE:
+        return (
+            "Permukaan terlalu halus/polos tanpa tekstur serbuk kayu "
+            f"(grain {grain_score:.2f} < {_MIN_GRAIN_SCORE:.1f})"
+        )
+    return None
 
 
 def evaluate_dual_gate(
     raw_output: list[float] | np.ndarray,
     *,
     color_ok: bool = True,
+    grain_ok: bool = True,
+    grain_score: float | None = None,
+    rejection_reason: str | None = None,
 ) -> PredictionResult:
-    """Apply v8 3-layer filter (Color Guard + Asymmetric Dual-Gate + Diagnosis Gate)."""
+    """Apply v8.8.1 4-layer filter (Color + Neon-Green + Grain + Unified + Diagnosis Gate)."""
     values = [float(v) for v in raw_output]
 
     if len(values) >= 4:
@@ -164,54 +250,83 @@ def evaluate_dual_gate(
         sorted_probs = sorted(probs, reverse=True)
         top1 = sorted_probs[0]
         margin = sorted_probs[0] - sorted_probs[1]
-
-        pass_yolo = baglog_conf >= _BAGLOG_CONF_MIN
-        if best_idx == 0:
-            pass_closeup = (
-                baglog_conf >= _CLOSEUP_BAGLOG_MIN
-                and top1 >= _BLACKMOLD_TOP1_MIN
-                and margin >= _BLACKMOLD_MARGIN_MIN
-            )
-        else:
-            pass_closeup = (
-                baglog_conf >= _CLOSEUP_BAGLOG_MIN
-                and top1 >= _OTHER_TOP1_MIN
-                and margin >= _OTHER_MARGIN_MIN
-            )
-
-        max_conf = probs[best_idx]
         total_mold = probs[0] + probs[1]
-        is_confident_baglog = pass_yolo or pass_closeup
-        is_ambiguous_borderline = (
-            not is_confident_baglog
-            and best_idx == 0
-            and baglog_conf >= _CLOSEUP_BAGLOG_MIN
-            and total_mold >= _BORDERLINE_MOLD_SUM_MIN
+
+        pass_main = baglog_conf >= _UNIFIED_MAIN_BAGLOG_MIN
+        pass_closeup = (baglog_conf >= _CLOSEUP_BAGLOG_MIN) and (
+            (
+                best_idx != 2
+                and top1 >= _CLOSEUP_MOLD_TOP1_MIN
+                and margin >= _CLOSEUP_MOLD_MARGIN_MIN
+            )
+            or (
+                best_idx != 2
+                and total_mold >= _CLOSEUP_MOLD_SUM_MIN
+                and margin >= _CLOSEUP_MOLD_SUM_MARGIN_MIN
+            )
+            or (
+                best_idx == 2
+                and top1 >= _CLOSEUP_HEALTHY_TOP1_MIN
+                and margin >= _CLOSEUP_HEALTHY_MARGIN_MIN
+            )
         )
 
-        is_baglog = bool(color_ok) and (is_confident_baglog or is_ambiguous_borderline)
-        is_valid = bool(color_ok) and is_confident_baglog and (
-            (max_conf >= _DIAG_MAX_CONF_MIN)
-            or (best_idx != 2 and total_mold >= _DIAG_MOLD_SUM_MIN)
-        )
+        surface_ok = bool(color_ok) and bool(grain_ok)
+        is_baglog = surface_ok and (pass_main or pass_closeup)
 
         probabilities = {
             lbl: round(float(probs[i]), 6)
             for i, lbl in enumerate(DEFAULT_LABELS)
         }
+        rounded_grain = round(float(grain_score), 4) if grain_score is not None else None
 
         if not is_baglog:
+            if rejection_reason:
+                status = f"Bukan Baglog — {rejection_reason}"
+            elif not color_ok:
+                status = "Bukan Baglog — Warna dominan bukan karakter baglog jamur tiram"
+            elif not grain_ok:
+                status = (
+                    "Bukan Baglog — Permukaan terlalu halus/polos "
+                    "tanpa tekstur serbuk kayu"
+                )
+            else:
+                status = "Bukan Baglog — Arahkan kamera ke baglog jamur tiram"
             return PredictionResult(
                 label="non_baglog",
                 confidence=baglog_conf,
                 probabilities=probabilities,
                 model_version=settings.ML_MODEL_VERSION,
                 color_ok=bool(color_ok),
+                grain_ok=bool(grain_ok),
+                grain_score=rounded_grain,
                 is_baglog=False,
                 is_valid=False,
                 baglog_confidence=round(baglog_conf, 6),
-                status="Bukan Baglog — Arahkan kamera ke baglog jamur tiram",
+                status=status,
             )
+
+        max_conf = probs[best_idx]
+        is_valid = (
+            (max_conf >= _DIAG_MAX_CONF_MIN and margin >= _DIAG_MARGIN_MIN)
+            or (
+                best_idx != 2
+                and max_conf >= _DIAG_MOLD_CONF_MIN
+                and total_mold >= _DIAG_MOLD_SUM_CONF_MIN
+                and margin >= _DIAG_MOLD_CONF_MARGIN_MIN
+            )
+            or (
+                best_idx != 2
+                and total_mold >= _DIAG_MOLD_SUM_MIN
+                and margin >= _DIAG_MOLD_SUM_MARGIN_MIN
+            )
+            or (
+                best_idx != 2
+                and total_mold >= _DIAG_MOLD_DOM_SUM_MIN
+                and (total_mold - probs[2]) >= _DIAG_MOLD_DOM_VS_HEALTHY_MIN
+                and margin >= _DIAG_MOLD_DOM_MARGIN_MIN
+            )
+        )
 
         best_label = DEFAULT_LABELS[best_idx]
         return PredictionResult(
@@ -220,6 +335,8 @@ def evaluate_dual_gate(
             probabilities=probabilities,
             model_version=settings.ML_MODEL_VERSION,
             color_ok=True,
+            grain_ok=True,
+            grain_score=rounded_grain,
             is_baglog=True,
             is_valid=is_valid,
             baglog_confidence=round(baglog_conf, 6),
@@ -283,7 +400,7 @@ def predict_image_bytes(image_bytes: bytes) -> PredictionResult:
     width = int(shape[2]) if len(shape) >= 3 and int(shape[2]) > 0 else 416
     resized = cropped.resize((width, height), Image.Resampling.BILINEAR)
 
-    # Model v8 menerapkan rescaling secara internal pada piksel RGB [0.0..255.0].
+    # Model v8.8.1 menerapkan rescaling secara internal pada piksel RGB [0.0..255.0].
     if _input_details["dtype"] == np.uint8:
         arr = np.asarray(resized, dtype=np.uint8)
     else:
@@ -303,8 +420,23 @@ def predict_image_bytes(image_bytes: bytes) -> PredictionResult:
     else:
         dequantized = raw.astype(np.float32)
 
-    color_ok = is_plausible_baglog_color(arr)
-    return evaluate_dual_gate(dequantized, color_ok=color_ok)
+    alien_ratio, neon_green_ratio = _compute_color_guard_ratios(arr)
+    color_ok = (
+        alien_ratio <= _MAX_ALIEN_COLOR_RATIO
+        and neon_green_ratio <= _MAX_NEON_GREEN_RATIO
+    )
+    grain_score = compute_micro_texture_grain(arr)
+    grain_ok = grain_score >= _MIN_GRAIN_SCORE
+    rejection_reason = _build_physical_rejection_reason(
+        alien_ratio, neon_green_ratio, grain_score
+    )
+    return evaluate_dual_gate(
+        dequantized,
+        color_ok=color_ok,
+        grain_ok=grain_ok,
+        grain_score=grain_score,
+        rejection_reason=rejection_reason,
+    )
 
 
 async def predict_image_bytes_async(image_bytes: bytes) -> PredictionResult:

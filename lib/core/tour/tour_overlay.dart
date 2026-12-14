@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../auth/auth_session.dart';
+import '../components/farmer_cap_icon.dart';
 import '../theme/tokens.dart';
 import 'tour_step.dart';
 
@@ -429,10 +430,8 @@ class _TourTooltipCard extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          role.isPengelola
-                              ? Icons.admin_panel_settings_rounded
-                              : Icons.agriculture_rounded,
+                        RoleIcon(
+                          role: role,
                           size: 13,
                           color: AppColors.primary800,
                         ),

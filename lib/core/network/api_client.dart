@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
+typedef TokenRefreshHandler = Future<String?> Function();
+
 class ApiError {
   final String code;
   final String message;
@@ -17,6 +19,7 @@ class ApiClient {
   final String baseUrl;
   final List<String> fallbackBaseUrls;
   final Duration timeout;
+  final TokenRefreshHandler? onRefreshToken;
   String? _accessToken;
   String _activeBaseUrl;
   final http.Client _http;
@@ -25,6 +28,7 @@ class ApiClient {
     required this.baseUrl,
     this.fallbackBaseUrls = const [],
     this.timeout = const Duration(seconds: 20),
+    this.onRefreshToken,
     http.Client? client,
   })  : _activeBaseUrl = baseUrl,
         _http = client ?? http.Client();
@@ -34,6 +38,19 @@ class ApiClient {
   bool get hasToken => _accessToken != null && _accessToken!.isNotEmpty;
   String? get accessToken => _accessToken;
   String get activeBaseUrl => _activeBaseUrl;
+
+  Future<bool> refreshAccessToken() async {
+    final handler = onRefreshToken;
+    if (handler == null) return false;
+    try {
+      final newToken = await handler();
+      if (newToken != null && newToken.isNotEmpty) {
+        _accessToken = newToken;
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
 
   Future<http.StreamedResponse> sendMultipart(
     http.BaseRequest request, {
@@ -54,8 +71,9 @@ class ApiClient {
       };
 
   Future<ApiResponse> _send(
-    Future<http.Response> Function(String base) requestFn,
-  ) async {
+    Future<http.Response> Function(String base) requestFn, {
+    bool retryOnUnauthorized = true,
+  }) async {
     final candidates = _candidateBaseUrls;
     Object? lastError;
 
@@ -67,6 +85,16 @@ class ApiClient {
             : timeout;
         final res = await requestFn(candidate).timeout(effectiveTimeout);
         _activeBaseUrl = candidate;
+        if (res.statusCode == 401 &&
+            retryOnUnauthorized &&
+            hasToken &&
+            onRefreshToken != null) {
+          final refreshed = await refreshAccessToken();
+          if (refreshed) {
+            final retryRes = await requestFn(candidate).timeout(effectiveTimeout);
+            return _parse(retryRes);
+          }
+        }
         return _parse(res);
       } catch (e) {
         lastError = e;
@@ -77,15 +105,23 @@ class ApiClient {
     throw lastError ?? Exception('Semua koneksi backend gagal');
   }
 
-  Future<ApiResponse> get(String path, {Map<String, String>? query}) {
+  Future<ApiResponse> get(
+    String path, {
+    Map<String, String>? query,
+    bool retryOnUnauthorized = true,
+  }) {
     return _send((base) {
       final uri = Uri.parse('$base$path').replace(queryParameters: query);
       return _http.get(uri, headers: _headers);
-    });
+    }, retryOnUnauthorized: retryOnUnauthorized);
   }
 
-  Future<ApiResponse> post(String path,
-      {Object? body, Map<String, String>? headers}) {
+  Future<ApiResponse> post(
+    String path, {
+    Object? body,
+    Map<String, String>? headers,
+    bool retryOnUnauthorized = true,
+  }) {
     return _send((base) {
       final uri = Uri.parse('$base$path');
       return _http.post(
@@ -93,10 +129,14 @@ class ApiClient {
         headers: {..._headers, ...?headers},
         body: body != null ? jsonEncode(body) : null,
       );
-    });
+    }, retryOnUnauthorized: retryOnUnauthorized);
   }
 
-  Future<ApiResponse> patch(String path, {Object? body}) {
+  Future<ApiResponse> patch(
+    String path, {
+    Object? body,
+    bool retryOnUnauthorized = true,
+  }) {
     return _send((base) {
       final uri = Uri.parse('$base$path');
       return _http.patch(
@@ -104,14 +144,17 @@ class ApiClient {
         headers: _headers,
         body: body != null ? jsonEncode(body) : null,
       );
-    });
+    }, retryOnUnauthorized: retryOnUnauthorized);
   }
 
-  Future<ApiResponse> delete(String path) {
+  Future<ApiResponse> delete(
+    String path, {
+    bool retryOnUnauthorized = true,
+  }) {
     return _send((base) {
       final uri = Uri.parse('$base$path');
       return _http.delete(uri, headers: _headers);
-    });
+    }, retryOnUnauthorized: retryOnUnauthorized);
   }
 
   ApiResponse _parse(http.Response res) {

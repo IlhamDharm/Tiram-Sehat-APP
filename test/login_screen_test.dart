@@ -103,6 +103,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Bantuan Pemulihan Akun Petani'), findsNothing);
+    expect(find.text('Lupa PIN Masuk?'), findsOneWidget);
   });
 
   testWidgets('PIN kurang dari 4 digit ditolak dengan pesan validasi',
@@ -174,7 +175,7 @@ void main() {
     expect(loginSuccessCalled, isFalse);
     expect(
       find.text(
-        'Nomor WhatsApp / ID Petani atau PIN salah. Silakan periksa kembali.',
+        'Nomor WhatsApp atau PIN salah. Silakan periksa kembali.',
       ),
       findsWidgets,
     );

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/auth/auth_session.dart';
 import '../../core/components/neu_surface.dart';
 import '../../core/config/active_kumbung.dart';
 import '../../core/network/api_providers.dart';
@@ -140,24 +141,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
             'pin': pin,
             if (farmerId.isNotEmpty) 'farmer_id': farmerId,
           },
+          retryOnUnauthorized: false,
         );
         if (!mounted) return;
 
         if (res.error == null && res.data is Map<String, dynamic>) {
-          final accessToken = res.data['access_token']?.toString();
+          final accessToken = res.data['access_token']?.toString() ?? '';
           final refreshToken = res.data['refresh_token']?.toString();
-          if (accessToken != null && accessToken.isNotEmpty) {
-            container.read(authTokenProvider.notifier).state = accessToken;
-          }
-          if (refreshToken != null && refreshToken.isNotEmpty) {
-            container.read(refreshTokenProvider.notifier).state = refreshToken;
-          }
+          final userJson = res.data['user'];
+          final AuthUser authUser = userJson is Map<String, dynamic>
+              ? AuthUser.fromJson(userJson)
+              : AuthUser(
+                  id: '',
+                  name: name,
+                  role: UserRole.petani,
+                );
+          final ActiveKumbung activeKumbung = userJson is Map<String, dynamic>
+              ? ActiveKumbung.fromUserJson(userJson)
+              : ActiveKumbung.fromAuthUser(authUser);
           container.read(localKumbungTotalProvider.notifier).state = null;
-          final userMap = res.data['user'];
-          if (userMap is Map<String, dynamic>) {
-            container.read(activeKumbungProvider.notifier).state =
-                ActiveKumbung.fromUserJson(userMap);
-          }
+          await container.read(authSessionManagerProvider).saveOnlineSession(
+            accessToken: accessToken,
+            refreshToken: refreshToken,
+            user: authUser,
+            activeKumbung: activeKumbung,
+          );
+          if (!mounted) return;
           setState(() => _isLoading = false);
           _completeRegistration(name);
           return;

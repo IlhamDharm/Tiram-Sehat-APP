@@ -52,6 +52,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   String? _cameraError;
   bool _flashOn = false;
   bool _macroOn = false;
+  bool _isCapturing = false;
+  bool _initializingCamera = false;
 
   Uint8List? _capturedBytes;
   ScanResult? _scanResult;
@@ -144,23 +146,88 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final cameraController = _controller;
-
-    // Abaikan jika controller belum siap
-    if (cameraController == null || !cameraController.value.isInitialized) {
-      return;
-    }
-
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused) {
-      cameraController.dispose();
-      _controller = null;
-    } else if (state == AppLifecycleState.resumed) {
-      _initializeCamera();
+    switch (state) {
+      case AppLifecycleState.inactive:
+        // Transisi singkat (dialog izin, notifikasi, keyboard) tidak perlu
+        // melepas kamera agar preview tidak "beku" saat kembali ke viewfinder.
+        break;
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        unawaited(_releaseCamera());
+      case AppLifecycleState.resumed:
+        if (_phase == ScanPhase.viewfinder) {
+          unawaited(_ensureCameraReady());
+        }
     }
   }
 
+  bool get _isAppActive {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state == null ||
+        state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive;
+  }
+
+  Future<void> _releaseCamera() async {
+    final controller = _controller;
+    _controller = null;
+    if (mounted) {
+      setState(() {});
+    }
+    if (controller == null) return;
+    try {
+      await controller.dispose();
+    } catch (e) {
+      debugPrint('Error disposing camera: $e');
+    }
+  }
+
+  /// Memastikan kamera siap dipakai sebelum pengguna memotret lagi.
+  Future<void> _ensureCameraReady() async {
+    final controller = _controller;
+    final isUsable =
+        controller != null &&
+        controller.value.isInitialized &&
+        !controller.value.hasError;
+
+    if (isUsable) {
+      if (controller.value.isPreviewPaused) {
+        try {
+          await controller.resumePreview();
+          return;
+        } catch (e) {
+          debugPrint('Resume preview gagal, inisialisasi ulang kamera: $e');
+        }
+      } else {
+        return;
+      }
+    }
+
+    await _initializeCamera();
+  }
+
   Future<void> _initializeCamera() async {
+    if (_initializingCamera) return;
+    _initializingCamera = true;
+
+    // Lepas controller lama (bisa jadi sudah tidak valid) supaya kamera tidak
+    // dipakai dua kali oleh sensor yang sama.
+    final previousController = _controller;
+    _controller = null;
+    if (previousController != null) {
+      try {
+        await previousController.dispose();
+      } catch (e) {
+        debugPrint('Error disposing previous camera: $e');
+      }
+    }
+
+    if (!mounted) {
+      _initializingCamera = false;
+      return;
+    }
+
     setState(() {
       _isInitializing = true;
       _cameraError = null;
@@ -195,17 +262,21 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
 
-      _controller = controller;
-
       await controller.initialize();
 
-      if (mounted) {
-        setState(() {
-          _isInitializing = false;
-          _flashOn = false;
-          _macroOn = false;
-        });
+      // Buang controller jika widget sudah dilepas atau aplikasi sedang tidak
+      // aktif agar tidak ada kamera yang menggantung di latar belakang.
+      if (!mounted || !_isAppActive) {
+        await controller.dispose();
+        return;
       }
+
+      _controller = controller;
+      setState(() {
+        _isInitializing = false;
+        _flashOn = false;
+        _macroOn = false;
+      });
     } on CameraException catch (e) {
       debugPrint('CameraException [${e.code}]: ${e.description}');
       if (mounted) {
@@ -223,6 +294,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
               'Terjadi kendala saat mengakses kamera perangkat ($e).';
         });
       }
+    } finally {
+      _initializingCamera = false;
     }
   }
 
@@ -280,19 +353,26 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   }
 
   Future<void> _capture() async {
-    Uint8List? bytes;
-    if (_controller != null && _controller!.value.isInitialized) {
-      try {
-        final xFile = await _controller!.takePicture();
-        bytes = await xFile.readAsBytes();
-      } catch (e) {
-        debugPrint('Take picture error: $e');
-      }
-    }
+    if (_isCapturing || _phase != ScanPhase.viewfinder) return;
+    _isCapturing = true;
 
-    // Jika di lingkungan emulator kamera tidak mengembalikan bytes, gunakan sampel gambar JPEG
-    // agar proses upload ke Cloudinary & Neon DB tetap berjalan nyata.
-    bytes ??= _generateSampleImageBytes();
+    Uint8List? bytes;
+    try {
+      if (_controller != null && _controller!.value.isInitialized) {
+        try {
+          final xFile = await _controller!.takePicture();
+          bytes = await xFile.readAsBytes();
+        } catch (e) {
+          debugPrint('Take picture error: $e');
+        }
+      }
+
+      // Jika di lingkungan emulator kamera tidak mengembalikan bytes, gunakan sampel gambar JPEG
+      // agar proses upload ke Cloudinary & Neon DB tetap berjalan nyata.
+      bytes ??= _generateSampleImageBytes();
+    } finally {
+      _isCapturing = false;
+    }
 
     if (mounted) {
       setState(() {
@@ -428,6 +508,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       _resultTourScheduled = false;
       _phase = ScanPhase.viewfinder;
     });
+    // Pastikan kamera benar-benar hidup lagi saat pengguna ingin memindai
+    // baglog berikutnya (mis. setelah controller terlepas oleh lifecycle).
+    unawaited(_ensureCameraReady());
   }
 
   Future<void> _handleSaveToHistory(
@@ -597,6 +680,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     final isCameraReady =
         _controller != null &&
         _controller!.value.isInitialized &&
+        !_controller!.value.hasError &&
         !_isInitializing &&
         _cameraError == null;
 
@@ -954,17 +1038,13 @@ class _ResultView extends StatelessWidget {
       children: [
         cameraPreview,
         SafeArea(
-          child: Column(
-            children: [
-              _ResultTopBar(
-                flashOn: flashOn,
-                onToggleFlash: onToggleFlash,
-                onClose: onClose,
-              ),
-              const Spacer(),
-              _DetectionBox(result: result),
-              const SizedBox(height: AppSpacing.s4),
-            ],
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: _ResultTopBar(
+              flashOn: flashOn,
+              onToggleFlash: onToggleFlash,
+              onClose: onClose,
+            ),
           ),
         ),
         AppBottomSheet(
@@ -1058,105 +1138,4 @@ class _CircleAction extends StatelessWidget {
       ),
     );
   }
-}
-
-class _DetectionBox extends StatelessWidget {
-  final ScanResult result;
-
-  const _DetectionBox({required this.result});
-
-  Color get _badgeColor => switch (result.severity) {
-    ScanSeverity.healthy => AppColors.primary600,
-    ScanSeverity.mustDiscard => AppColors.danger600,
-    ScanSeverity.treatable => AppColors.warning500,
-    ScanSeverity.unknown => AppColors.textMuted,
-  };
-
-  String get _badgePrefix => switch (result.severity) {
-    ScanSeverity.healthy => 'âœ“',
-    ScanSeverity.mustDiscard => 'âš ',
-    ScanSeverity.treatable => 'âš ',
-    ScanSeverity.unknown => '?',
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final displayTitle = !result.isValidDiagnosis
-        ? 'Tidak Yakin / Perlu Cek Manual'
-        : result.scientificName.isNotEmpty
-            ? result.scientificName
-            : result.diagnosisName;
-    final badgeColor = !result.isValidDiagnosis
-        ? AppColors.warning500
-        : _badgeColor;
-    final prefix = !result.isValidDiagnosis ? '⚠' : _badgePrefix;
-
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 240,
-            height: 190,
-            child: CustomPaint(
-              size: const Size(240, 190),
-              painter: _DetectionCornerPainter(color: badgeColor),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.s2),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: badgeColor,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-            ),
-            child: Text(
-              '$prefix $displayTitle ${FormatHelper.persen(result.confidence * 100)}',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textOnPrimary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DetectionCornerPainter extends CustomPainter {
-  final Color color;
-
-  const _DetectionCornerPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const cornerLen = 34.0;
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 5
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-
-    final tl = Offset.zero;
-    final tr = Offset(size.width, 0);
-    final bl = Offset(0, size.height);
-    final br = Offset(size.width, size.height);
-
-    canvas.drawLine(tl + const Offset(0, cornerLen), tl, paint);
-    canvas.drawLine(tl, tl + Offset(cornerLen, 0), paint);
-
-    canvas.drawLine(tr + Offset(-cornerLen, 0), tr, paint);
-    canvas.drawLine(tr, tr + const Offset(0, cornerLen), paint);
-
-    canvas.drawLine(bl + const Offset(0, -cornerLen), bl, paint);
-    canvas.drawLine(bl, bl + Offset(cornerLen, 0), paint);
-
-    canvas.drawLine(br + Offset(-cornerLen, 0), br, paint);
-    canvas.drawLine(br, br + const Offset(0, -cornerLen), paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

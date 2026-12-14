@@ -65,6 +65,7 @@ void main() {
     testWidgets(
       'E2E Alur Lengkap: Onboarding -> Login (Negatif & Positif) -> Beranda -> Kumbung -> Transaksi (Panen & Penjualan) -> Laporan & PDF -> Riwayat & Inspeksi Manual -> Profil & Logout',
       (WidgetTester tester) async {
+        try {
         // 1. Jalankan aplikasi penuh & tunggu StartupSplashOverlay (~3.2 detik) selesai
         await app.main();
         for (int i = 0; i < 14; i++) {
@@ -209,6 +210,8 @@ void main() {
 
         expect(find.text('Catat Panen'), findsOneWidget);
         expect(find.text('Berat Jamur Segar Dipanen'), findsOneWidget);
+        expect(find.text('Penjualan'), findsOneWidget);
+        expect(find.text('Riwayat & Kas'), findsOneWidget);
 
         final weightField = find.byKey(const ValueKey('harvest-weight-input'));
         await enterTextSafely(tester, weightField, '10');
@@ -217,7 +220,6 @@ void main() {
         await tester.ensureVisible(saveHarvestBtn);
         await tester.pump(const Duration(milliseconds: 300));
         await tester.tap(saveHarvestBtn);
-
         // Otomatis pindah ke subtab Penjualan setelah API Catat Panen selesai
         final onSaleTab = await waitForFinder(
           tester,
@@ -327,6 +329,9 @@ void main() {
           timeout: const Duration(seconds: 10),
         );
         expect(backToLogin, isTrue, reason: 'Setelah logout harus kembali ke LoginScreen');
+        } finally {
+          app.disposeAppSemanticsHandle();
+        }
       },
     );
   });

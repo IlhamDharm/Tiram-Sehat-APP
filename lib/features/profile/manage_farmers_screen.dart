@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/auth/auth_session.dart';
+import '../../core/components/farmer_cap_icon.dart';
 import '../../core/components/neu_surface.dart';
 import '../../core/network/api_providers.dart';
 import '../../core/theme/tokens.dart';
@@ -220,35 +221,18 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: kumbungs.map((k) {
-                      final isSelected = selectedKumbungIds.contains(k.id);
-                      return FilterChip(
-                        label: Text('${k.name} (${k.code})'),
-                        selected: isSelected,
-                        selectedColor: AppColors.primary100,
-                        checkmarkColor: AppColors.primary800,
-                        labelStyle: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w500,
-                          color: isSelected
-                              ? AppColors.primary800
-                              : AppColors.textPrimary,
-                        ),
-                        onSelected: (checked) {
-                          setDialogState(() {
-                            if (checked) {
-                              selectedKumbungIds.add(k.id);
-                            } else {
-                              selectedKumbungIds.remove(k.id);
-                            }
-                          });
-                        },
-                      );
-                    }).toList(),
+                  _KumbungMultiSelectDropdown(
+                    kumbungs: kumbungs,
+                    selectedIds: selectedKumbungIds,
+                    onToggle: (kumbungId) {
+                      setDialogState(() {
+                        if (selectedKumbungIds.contains(kumbungId)) {
+                          selectedKumbungIds.remove(kumbungId);
+                        } else {
+                          selectedKumbungIds.add(kumbungId);
+                        }
+                      });
+                    },
                   ),
                 ],
                 if (dialogErr != null) ...[
@@ -329,6 +313,10 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.bg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.card),
+          ),
           title: Text(
             'Edit Akun Petani',
             style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
@@ -378,35 +366,18 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: kumbungs.map((k) {
-                      final isSelected = selectedKumbungIds.contains(k.id);
-                      return FilterChip(
-                        label: Text('${k.name} (${k.code})'),
-                        selected: isSelected,
-                        selectedColor: AppColors.primary100,
-                        checkmarkColor: AppColors.primary800,
-                        labelStyle: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w500,
-                          color: isSelected
-                              ? AppColors.primary800
-                              : AppColors.textPrimary,
-                        ),
-                        onSelected: (checked) {
-                          setDialogState(() {
-                            if (checked) {
-                              selectedKumbungIds.add(k.id);
-                            } else {
-                              selectedKumbungIds.remove(k.id);
-                            }
-                          });
-                        },
-                      );
-                    }).toList(),
+                  _KumbungMultiSelectDropdown(
+                    kumbungs: kumbungs,
+                    selectedIds: selectedKumbungIds,
+                    onToggle: (kumbungId) {
+                      setDialogState(() {
+                        if (selectedKumbungIds.contains(kumbungId)) {
+                          selectedKumbungIds.remove(kumbungId);
+                        } else {
+                          selectedKumbungIds.add(kumbungId);
+                        }
+                      });
+                    },
                   ),
                 ],
                 if (dialogErr != null) ...[
@@ -659,14 +630,15 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
                                           : AppColors.surfaceInset,
                                       shape: BoxShape.circle,
                                     ),
-                                    child: Icon(
-                                      isActive
-                                          ? Icons.agriculture_rounded
-                                          : Icons.person_off_rounded,
-                                      color: isActive
-                                          ? AppColors.primary800
-                                          : AppColors.textMuted,
-                                    ),
+                                    child: isActive
+                                        ? const FarmerCapIcon(
+                                            size: 24,
+                                            color: AppColors.primary800,
+                                          )
+                                        : const Icon(
+                                            Icons.person_off_rounded,
+                                            color: AppColors.textMuted,
+                                          ),
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
@@ -873,6 +845,214 @@ class _ManageFarmersScreenState extends ConsumerState<ManageFarmersScreen> {
                         },
                       ),
                     ),
+    );
+  }
+}
+
+/// Dropdown multi-pilih dengan daftar gulir terbatas agar pemilihan kumbung
+/// tetap ringkas di dalam modal meskipun jumlah kumbung banyak.
+class _KumbungMultiSelectDropdown extends StatefulWidget {
+  final List<KumbungInfo> kumbungs;
+  final Set<String> selectedIds;
+  final ValueChanged<String> onToggle;
+
+  const _KumbungMultiSelectDropdown({
+    required this.kumbungs,
+    required this.selectedIds,
+    required this.onToggle,
+  });
+
+  @override
+  State<_KumbungMultiSelectDropdown> createState() =>
+      _KumbungMultiSelectDropdownState();
+}
+
+class _KumbungMultiSelectDropdownState
+    extends State<_KumbungMultiSelectDropdown> {
+  bool _isExpanded = false;
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedList = widget.kumbungs
+        .where((k) => widget.selectedIds.contains(k.id))
+        .toList();
+
+    final String summaryText;
+    final bool hasSelection = selectedList.isNotEmpty;
+    if (!hasSelection) {
+      summaryText = 'Pilih kumbung...';
+    } else if (selectedList.length == 1) {
+      summaryText = '${selectedList.first.name} (${selectedList.first.code})';
+    } else {
+      summaryText =
+          '${selectedList.first.name} (${selectedList.first.code}) +${selectedList.length - 1} lainnya';
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            key: const Key('kumbung-dropdown-trigger'),
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => _isExpanded = !_isExpanded),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: _isExpanded
+                      ? AppColors.primary800
+                      : AppColors.textMuted.withValues(alpha: 0.35),
+                  width: _isExpanded ? 1.4 : 1.0,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      summaryText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13.5,
+                        fontWeight:
+                            hasSelection ? FontWeight.w600 : FontWeight.w500,
+                        color: hasSelection
+                            ? AppColors.textPrimary
+                            : AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                  if (selectedList.length > 1) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary100,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: Text(
+                        '${selectedList.length}',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Icon(
+                    _isExpanded
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    color: AppColors.primary800,
+                    size: 22,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (_isExpanded) ...[
+          const SizedBox(height: 6),
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.primary100),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.06),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 190),
+                child: Scrollbar(
+                  controller: _scrollController,
+                  thumbVisibility: widget.kumbungs.length > 4,
+                  child: SingleChildScrollView(
+                    controller: _scrollController,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (int i = 0; i < widget.kumbungs.length; i++) ...[
+                          if (i > 0)
+                            const Divider(
+                              height: 1,
+                              color: AppColors.surfaceInset,
+                            ),
+                          _buildOptionTile(widget.kumbungs[i]),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildOptionTile(KumbungInfo k) {
+    final isSelected = widget.selectedIds.contains(k.id);
+    return Material(
+      color: isSelected
+          ? AppColors.primary100.withValues(alpha: 0.65)
+          : Colors.transparent,
+      child: InkWell(
+        onTap: () => widget.onToggle(k.id),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          child: Row(
+            children: [
+              Icon(
+                isSelected
+                    ? Icons.check_box_rounded
+                    : Icons.check_box_outline_blank_rounded,
+                size: 20,
+                color: isSelected ? AppColors.primary800 : AppColors.textMuted,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '${k.name} (${k.code})',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    color: isSelected
+                        ? AppColors.primary800
+                        : AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

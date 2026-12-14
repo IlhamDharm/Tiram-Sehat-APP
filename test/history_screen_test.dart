@@ -144,7 +144,7 @@ void main() {
     await tester.enterText(locationFields.at(2), '4');
     await tester.pump();
 
-    // Pilih kondisi Black Mold
+    // Pilih kondisi Black Mold (preset aktif: Green Mold & Black Mold)
     await tester.tap(find.text('Black Mold'));
     await tester.pump();
 

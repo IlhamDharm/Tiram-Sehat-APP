@@ -618,15 +618,19 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
         children: [
           Row(
             children: [
-              Text(
-                'Stok Panen Siap Jual',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
+              Expanded(
+                child: Text(
+                  'Stok Panen Siap Jual',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               StatusBadge(
                 label: 'Sisa: ${FormatHelper.kg(stock.availableKg)}',
                 tone: stock.availableKg > 0
@@ -700,16 +704,20 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
             children: [
               Row(
                 children: [
-                  Text(
-                    'STOK PANEN TERSEDIA',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.04 * 11,
-                      color: AppColors.textMuted,
+                  Expanded(
+                    child: Text(
+                      'STOK PANEN TERSEDIA',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.04 * 11,
+                        color: AppColors.textMuted,
+                      ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   StatusBadge(
                     label: available > 0 ? 'Siap Dijual' : 'Stok Kosong',
                     tone: available > 0 ? StatusTone.success : StatusTone.warning,
@@ -1126,30 +1134,34 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Text(
-                          _totalHarvestedWeight(history)
-                              .toStringAsFixed(1)
-                              .replaceAll('.', ','),
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text(
+                            _totalHarvestedWeight(history)
+                                .toStringAsFixed(1)
+                                .replaceAll('.', ','),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Kg',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.textSecondary,
+                          const SizedBox(width: 4),
+                          Text(
+                            'Kg',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textSecondary,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -1206,12 +1218,17 @@ class _HarvestScreenState extends ConsumerState<HarvestScreen> {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      FormatHelper.rupiah(_totalHistoryIncome(history)),
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary800,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        FormatHelper.rupiah(_totalHistoryIncome(history)),
+                        maxLines: 1,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary800,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 2),

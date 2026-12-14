@@ -635,44 +635,26 @@ def update_ts_tc_workbook(
 
 
 def update_e2e_summary_xlsx(executed: list[ExecutedTest], device_id: str) -> None:
-    e2e_categories = {"Espresso", "Appium", "Flutter integration_test"}
-    e2e_items = [e for e in executed if e.category in e2e_categories]
-    if not e2e_items:
+    appium_items = [e for e in executed if e.category == "Appium"]
+    if not appium_items and not executed:
         return
 
-    cases = []
-    bugs = []
-    for idx, ex in enumerate(e2e_items, start=1):
-        cases.append(
-            {
-                "id": f"E2E-{idx:02d}",
-                "tool": ex.category,
-                "module": ex.suite or "-",
-                "scenario": ex.name,
-                "status": "BLOCKED" if ex.status == "BLOCKED" else ("FAIL" if ex.status == "FAIL" else "PASS"),
-                "duration_s": round(ex.duration_s, 2),
-                "note": ex.message[:300] if ex.message else "Lulus otomatis",
-            }
-        )
-        if ex.status == "FAIL":
-            bugs.append(
-                {
-                    "id": f"BUG-E2E-{len(bugs)+1:02d}",
-                    "date": datetime.now().strftime("%Y-%m-%d"),
-                    "feature": ex.suite or ex.name,
-                    "severity": "Major",
-                    "tool": ex.category,
-                    "summary": (ex.message.splitlines()[0] if ex.message else ex.name)[:200],
-                    "status": "Open",
-                }
-            )
+    appium_map: dict[str, dict[str, Any]] = {}
+    total_dur = 0.0
+    for ex in appium_items:
+        dur = round(ex.duration_s, 2)
+        total_dur += dur
+        appium_map[ex.name] = {
+            "status": "BLOCKED" if ex.status == "BLOCKED" else ("FAIL" if ex.status == "FAIL" else "PASS"),
+            "durasi": dur,
+            "pesan": (ex.message[:300] if ex.message else ""),
+        }
 
     payload = {
-        "executed_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "executed_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "device": device_id or "Connected Android Device",
-        "backend": "Local FastAPI / Neon PostgreSQL",
-        "cases": cases,
-        "bugs": bugs,
+        "appium": appium_map,
+        "appium_total_durasi": round(total_dur, 2),
     }
     export_excel(payload)
 

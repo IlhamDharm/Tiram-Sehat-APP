@@ -83,6 +83,10 @@ class CreateActionRequest(BaseModel):
 
 
 class PredictScanOut(BaseModel):
+    is_baglog: bool = True
+    is_valid: bool = True
+    status: str | None = None
+    baglog_confidence: float | None = None
     ml_label: str
     disease_id: str | None = None
     diagnosis_name: str

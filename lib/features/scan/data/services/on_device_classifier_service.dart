@@ -11,7 +11,7 @@ import 'tflite_runner_stub.dart'
 export 'tflite_dual_gate.dart';
 
 /// Layanan klasifikasi baglog jamur tiram secara on-device menggunakan model
-/// TFLite unified YOLOv8n + MobileNetV2 v8 (`[1, 416, 416, 3]` -> `[1, 4]`).
+/// TFLite unified YOLOv8n + MobileNetV2 v8.8.1 (`[1, 416, 416, 3]` -> `[1, 4]`).
 class OnDeviceClassifierService {
   static const String modelAssetPath = kUnifiedModelAssetPath;
   static const String labelsAssetPath = 'assets/models/labels.json';
@@ -140,6 +140,9 @@ class OnDeviceClassifierService {
     final evaluation = evaluateBaglogDualGate(
       runResult.rawOutput,
       colorOk: runResult.colorOk,
+      grainOk: runResult.grainOk,
+      grainScore: runResult.grainScore,
+      rejectionReason: runResult.rejectionReason,
     );
     return buildScanResultFromEvaluation(
       evaluation: evaluation,

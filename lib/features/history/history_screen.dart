@@ -199,7 +199,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     });
 
     ref.listen<String?>(authTokenProvider, (prev, next) {
-      if (next != null && next.isNotEmpty && next != prev) {
+      if ((prev == null || prev.isEmpty) && next != null && next.isNotEmpty) {
         _syncRemoteHistory();
       }
     });

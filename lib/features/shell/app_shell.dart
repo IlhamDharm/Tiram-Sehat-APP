@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,6 +27,8 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell> {
+  static const _lifecycleChannel =
+      MethodChannel('com.example.tiram_sehat/app_lifecycle');
   static const _stackTabs = <BottomNavTab>[
     BottomNavTab.home,
     BottomNavTab.harvest,
@@ -91,8 +94,9 @@ class _AppShellState extends ConsumerState<AppShell> {
               .whereType<Map<String, dynamic>>()
               .map(KumbungInfo.fromJson)
               .toList();
-          ref.read(currentUserProvider.notifier).state =
-              user.copyWith(kumbungs: kumbungs);
+          await ref.read(authSessionManagerProvider).updateUserSession(
+            user.copyWith(kumbungs: kumbungs),
+          );
         }
       } catch (_) {}
     }
@@ -248,14 +252,12 @@ class _AppShellState extends ConsumerState<AppShell> {
                                       );
                                     } catch (_) {}
                                   }
-                                  ref
-                                      .read(activeKumbungIdProvider.notifier)
-                                      .state = k.id;
-                                  ref
-                                      .read(currentUserProvider.notifier)
-                                      .state = user.copyWith(
-                                    activeKumbungId: k.id,
-                                  );
+                                  await ref
+                                      .read(authSessionManagerProvider)
+                                      .updateUserSession(
+                                        user,
+                                        activeKumbungId: k.id,
+                                      );
                                   await ref
                                       .read(historyControllerProvider.notifier)
                                       .refreshFromRemote();
@@ -476,14 +478,14 @@ class _AppShellState extends ConsumerState<AppShell> {
     final user = ref.read(currentUserProvider);
     if (user != null) {
       final isFirst = user.kumbungs.isEmpty;
-      ref.read(currentUserProvider.notifier).state = user.copyWith(
-        kumbungs: [...user.kumbungs, createdKumbung],
-        activeKumbungId: isFirst ? createdKumbung.id : user.activeKumbungId,
+      final nextActiveId = isFirst ? createdKumbung.id : user.activeKumbungId;
+      await ref.read(authSessionManagerProvider).updateUserSession(
+        user.copyWith(kumbungs: [...user.kumbungs, createdKumbung]),
+        activeKumbungId: nextActiveId,
+        clearActiveKumbung: nextActiveId == null,
       );
-      if (isFirst) {
-        ref.read(activeKumbungIdProvider.notifier).state = createdKumbung.id;
-      }
     }
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -671,10 +673,11 @@ class _AppShellState extends ConsumerState<AppShell> {
       final updatedList = user.kumbungs
           .map((k) => k.id == updatedKumbung.id ? updatedKumbung : k)
           .toList();
-      ref.read(currentUserProvider.notifier).state = user.copyWith(
-        kumbungs: updatedList,
+      await ref.read(authSessionManagerProvider).updateUserSession(
+        user.copyWith(kumbungs: updatedList),
       );
     }
+    if (!mounted) return;
     ref.read(homeCycleActionProvider).refresh();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -758,13 +761,13 @@ class _AppShellState extends ConsumerState<AppShell> {
       final nextActive = (activeId == kumbung.id)
           ? (remaining.isNotEmpty ? remaining.first.id : null)
           : activeId;
-      ref.read(activeKumbungIdProvider.notifier).state = nextActive;
-      ref.read(currentUserProvider.notifier).state = user.copyWith(
-        kumbungs: remaining,
+      await ref.read(authSessionManagerProvider).updateUserSession(
+        user.copyWith(kumbungs: remaining),
         activeKumbungId: nextActive,
         clearActiveKumbung: nextActive == null,
       );
     }
+    if (!mounted) return;
     ref.read(homeCycleActionProvider).refresh();
     await ref.read(historyControllerProvider.notifier).refreshFromRemote();
 
@@ -835,6 +838,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         await ref.read(apiClientProvider).post(
           '/api/v1/auth/logout',
           body: {'refresh_token': refreshToken},
+          retryOnUnauthorized: false,
         );
       } catch (_) {
         // Tetap lanjut keluar secara lokal bila server tidak terjangkau.
@@ -844,13 +848,11 @@ class _AppShellState extends ConsumerState<AppShell> {
     if (!mounted) return;
     _tourController.dismissActiveTour();
     ref.read(activeTabProvider.notifier).state = BottomNavTab.home;
-    ref.read(authTokenProvider.notifier).state = null;
-    ref.read(refreshTokenProvider.notifier).state = null;
-    ref.read(currentUserProvider.notifier).state = null;
-    ref.read(activeKumbungIdProvider.notifier).state = null;
+    await ref.read(authSessionManagerProvider).clearSession();
     ref.read(localKumbungTotalProvider.notifier).state = null;
     ref.read(historySyncStatusProvider.notifier).state = HistorySyncStatus.idle;
 
+    if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (route) => false,
@@ -900,6 +902,26 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<bool>(sessionExpiredProvider, (prev, next) {
+      if (next && prev != true) {
+        ref.read(sessionExpiredProvider.notifier).state = false;
+        _tourController.dismissActiveTour();
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Sesi login telah berakhir. Silakan masuk kembali.',
+              ),
+            ),
+          );
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const LoginScreen()),
+          (route) => false,
+        );
+      }
+    });
+
     final user = ref.watch(currentUserProvider);
     final activeKumbungId = ref.watch(activeKumbungIdProvider);
 
@@ -925,31 +947,50 @@ class _AppShellState extends ConsumerState<AppShell> {
       ),
     );
 
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: immersive
-          ? null
-          : AppHeader(
-              statusText: user?.role.label,
-              activeKumbungName: activeKumbungName,
-              onKumbungTap: _openKumbungSwitcher,
-              kumbungSwitcherKey: _kumbungSwitcherKey,
-              profileButtonKey: _profileButtonKey,
-              onProfilePress: () => showProfileBottomSheet(
-                context: context,
-                ref: ref,
-                onLogoutConfirm: _handleLogout,
-                onReplayTour: _handleReplayTour,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (_activeTab != BottomNavTab.home) {
+          _selectTab(BottomNavTab.home);
+          return;
+        }
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+          try {
+            await _lifecycleChannel.invokeMethod<bool>('moveTaskToBack');
+          } on MissingPluginException {
+            // Di lingkungan test/non-Android, abaikan bila channel belum terdaftar.
+          } on PlatformException {
+            // Abaikan error platform saat memindahkan task ke background.
+          }
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.bg,
+        appBar: immersive
+            ? null
+            : AppHeader(
+                statusText: user?.role.label,
+                activeKumbungName: activeKumbungName,
+                onKumbungTap: _openKumbungSwitcher,
+                kumbungSwitcherKey: _kumbungSwitcherKey,
+                profileButtonKey: _profileButtonKey,
+                onProfilePress: () => showProfileBottomSheet(
+                  context: context,
+                  ref: ref,
+                  onLogoutConfirm: _handleLogout,
+                  onReplayTour: _handleReplayTour,
+                ),
               ),
-            ),
-      body: _buildBody(),
-      bottomNavigationBar: immersive
-          ? null
-          : BottomNav(
-              active: _activeTab,
-              onChange: (tab) => _selectTab(tab),
-              scanFabKey: _scanFabKey,
-            ),
+        body: _buildBody(),
+        bottomNavigationBar: immersive
+            ? null
+            : BottomNav(
+                active: _activeTab,
+                onChange: (tab) => _selectTab(tab),
+                scanFabKey: _scanFabKey,
+              ),
+      ),
     );
   }
 }

@@ -100,6 +100,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // Pastikan handle drag tersedia lalu geser ke bawah untuk mengecilkan sheet (slide down)
     final handleFinder = find
         .descendant(
           of: find.byType(AppBottomSheet),
@@ -108,7 +109,6 @@ void main() {
         .first;
     expect(handleFinder, findsOneWidget);
 
-    // Geser handle ke bawah untuk mengecilkan sheet (slide down)
     await tester.fling(
       handleFinder,
       const Offset(0, 400),

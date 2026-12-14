@@ -83,3 +83,4 @@ backend/.env.*
 backend/venv/
 
 docs/
+/backend/notebook

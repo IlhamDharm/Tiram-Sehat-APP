@@ -38,6 +38,23 @@ Uint8List _encodeTestImage({
   return Uint8List.fromList(img.encodeJpg(image, quality: 100));
 }
 
+Uint8List _encodeTexturedPng({
+  required int width,
+  required int height,
+  required int baseGray,
+  required int contrast,
+}) {
+  final image = img.Image(width: width, height: height);
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      final delta = ((x + y).isEven) ? contrast : -contrast;
+      final v = (baseGray + delta).clamp(0, 255);
+      image.setPixelRgb(x, y, v, (v * 0.92).round(), (v * 0.80).round());
+    }
+  }
+  return Uint8List.fromList(img.encodePng(image));
+}
+
 void main() {
   group('Preprocess Unified Model [1, 416, 416, 3]', () {
     test('melakukan center square crop, resize 416x416 RGB, dan menjaga rentang 0..255', () {
@@ -83,8 +100,8 @@ void main() {
     });
   });
 
-  group('Lapis 1 Color Guard (isPlausibleBaglogColor)', () {
-    test('menolak latar biru/cyan (e-KTP), merah/pink/oranye mencolok, dan kuning jenuh (Rubik)', () {
+  group('Lapis 1A Color & Neon-Green Guard (isPlausibleBaglogColor)', () {
+    test('menolak latar biru/cyan (e-KTP), merah/pink/oranye menyala, dan hijau neon (ember)', () {
       final blueEktp = _encodeTestImage(
         width: 416,
         height: 416,
@@ -103,14 +120,25 @@ void main() {
       );
       expect(prepareUnifiedModelInput(brightRedPink).colorOk, isFalse);
 
-      final rubikYellow = _encodeTestImage(
+      final vividRedOrange = _encodeTestImage(
         width: 416,
         height: 416,
-        r: 205,
-        g: 195,
-        b: 30,
+        r: 230,
+        g: 75,
+        b: 45,
       );
-      expect(prepareUnifiedModelInput(rubikYellow).colorOk, isFalse);
+      expect(prepareUnifiedModelInput(vividRedOrange).colorOk, isFalse);
+
+      final neonGreenBucket = _encodeTestImage(
+        width: 416,
+        height: 416,
+        r: 40,
+        g: 205,
+        b: 55,
+      );
+      final neonPrepared = prepareUnifiedModelInput(neonGreenBucket);
+      expect(neonPrepared.colorOk, isFalse);
+      expect(neonPrepared.rejectionReason, contains('hijau neon'));
 
       final warmSawdust = _encodeTestImage(
         width: 416,
@@ -122,7 +150,16 @@ void main() {
       expect(prepareUnifiedModelInput(warmSawdust).colorOk, isTrue);
     });
 
-    test('meloloskan warna natural baglog (putih miselium, hijau trichoderma, gelap black mold)', () {
+    test('meloloskan warna natural baglog (serbuk kayu gelap, putih miselium, trichoderma alami, black mold)', () {
+      final earlyDarkSawdust = _encodeTestImage(
+        width: 416,
+        height: 416,
+        r: 95,
+        g: 72,
+        b: 52,
+      );
+      expect(prepareUnifiedModelInput(earlyDarkSawdust).colorOk, isTrue);
+
       final whiteMycelium = _encodeTestImage(
         width: 416,
         height: 416,
@@ -132,14 +169,23 @@ void main() {
       );
       expect(prepareUnifiedModelInput(whiteMycelium).colorOk, isTrue);
 
-      final greenMold = _encodeTestImage(
+      final greenMoldDark = _encodeTestImage(
         width: 416,
         height: 416,
         r: 45,
         g: 135,
         b: 60,
       );
-      expect(prepareUnifiedModelInput(greenMold).colorOk, isTrue);
+      expect(prepareUnifiedModelInput(greenMoldDark).colorOk, isTrue);
+
+      final greenMoldTrichoderma = _encodeTestImage(
+        width: 416,
+        height: 416,
+        r: 88,
+        g: 128,
+        b: 102,
+      );
+      expect(prepareUnifiedModelInput(greenMoldTrichoderma).colorOk, isTrue);
 
       final blackMold = _encodeTestImage(
         width: 416,
@@ -152,93 +198,128 @@ void main() {
     });
   });
 
-  group('Lapis 2 & 3 Asymmetric Dual-Gate Validation [1, 4]', () {
-    test('menolak kasus e-KTP dan wajah manusia yang sebelumnya lolos sebagai Black Mold', () {
-      // Kasus e-KTP: baglogConf 0.05%, Black Mold 80.25%, colorOk false
-      final ektpEval = evaluateBaglogDualGate(
-        [0.8025, 0.10, 0.0975, 0.0005],
+  group('Lapis 1B Micro-Texture Grain Guard (computeMicroTextureGrain)', () {
+    test('menolak permukaan polos/halus dan meloloskan tekstur serbuk kayu', () {
+      final smoothBytes = _encodeTexturedPng(
+        width: 416,
+        height: 416,
+        baseGray: 180,
+        contrast: 0,
+      );
+      final smoothPrepared = prepareUnifiedModelInput(smoothBytes);
+      expect(smoothPrepared.colorOk, isTrue);
+      expect(smoothPrepared.grainOk, isFalse);
+      expect(smoothPrepared.grainScore, lessThan(kMinGrainScore));
+      expect(smoothPrepared.rejectionReason, contains('Permukaan terlalu halus'));
+
+      final texturedBytes = _encodeTexturedPng(
+        width: 416,
+        height: 416,
+        baseGray: 135,
+        contrast: 18,
+      );
+      final texturedPrepared = prepareUnifiedModelInput(texturedBytes);
+      expect(texturedPrepared.colorOk, isTrue);
+      expect(texturedPrepared.grainOk, isTrue);
+      expect(texturedPrepared.grainScore, greaterThanOrEqualTo(kMinGrainScore));
+      expect(texturedPrepared.rejectionReason, isNull);
+    });
+  });
+
+  group('Lapis 2 & 3 Unified Gate v8.8.1 Validation [1, 4]', () {
+    test('menolak objek ber-skor rendah, permukaan halus, serta warna asing/neon', () {
+      // Skor tinggi tetap ditolak jika Lapis 1 Color/Neon-Green Guard gagal
+      final colorRejected = evaluateBaglogDualGate(
+        [0.10, 0.80, 0.10, 0.34],
         colorOk: false,
+        grainOk: true,
       );
-      expect(ektpEval.colorOk, isFalse);
-      expect(ektpEval.isBaglog, isFalse);
-      expect(ektpEval.isValidDiagnosis, isFalse);
-      expect(ektpEval.status, contains('Bukan Baglog'));
+      expect(colorRejected.colorOk, isFalse);
+      expect(colorRejected.isBaglog, isFalse);
+      expect(colorRejected.isValidDiagnosis, isFalse);
+      expect(colorRejected.status, contains('Bukan Baglog'));
 
-      // Kasus wajah manusia (totalMold < 0.85): ditolak sebagai Bukan Baglog
-      final faceEval = evaluateBaglogDualGate(
-        [0.7269, 0.10, 0.1731, 0.049],
+      // Permukaan halus (grain < 2.60) tetap ditolak meski probabilitas tinggi
+      final grainRejected = evaluateBaglogDualGate(
+        [0.01, 0.02, 0.97, 0.45],
         colorOk: true,
+        grainOk: false,
+        grainScore: 2.24,
       );
-      expect(faceEval.isBaglog, isFalse);
-      expect(faceEval.isValidDiagnosis, isFalse);
+      expect(grainRejected.grainOk, isFalse);
+      expect(grainRejected.isBaglog, isFalse);
+      expect(grainRejected.status, contains('Permukaan terlalu halus'));
 
-      // Kasus borderline Black Mold close-up (seperti foto baglog Black Mold 3.3%, Black 73%, Green 25%):
-      // tidak ditolak mentah-mentah sebagai bukan baglog, melainkan diarahkan ke Perlu Cek Manual
-      final borderlineBlackMold = evaluateBaglogDualGate(
-        [0.7297, 0.2510, 0.0193, 0.033],
+      // Skor baglog < 0.14 ditolak meski probabilitas kelas tinggi
+      final belowCloseUpFloor = evaluateBaglogDualGate(
+        [0.92, 0.04, 0.04, 0.10],
         colorOk: true,
+        grainOk: true,
       );
-      expect(borderlineBlackMold.isBaglog, isTrue);
-      expect(borderlineBlackMold.isValidDiagnosis, isFalse);
-      expect(borderlineBlackMold.status, 'Tidak Yakin / Perlu Cek Manual');
+      expect(belowCloseUpFloor.isBaglog, isFalse);
+      expect(belowCloseUpFloor.isValidDiagnosis, isFalse);
 
-      // Bahkan jika baglogConf tinggi (YOLO 0.50), Color Guard tetap menolak objek berwarna asing
-      final alienWithHighYolo = evaluateBaglogDualGate(
-        [0.05, 0.05, 0.90, 0.50],
-        colorOk: false,
+      // Skor baglog pada [0.14, 0.22) dengan top1/margin lemah tidak lolos Close-Up Gate
+      final weakCloseUp = evaluateBaglogDualGate(
+        [0.25, 0.50, 0.25, 0.16],
+        colorOk: true,
+        grainOk: true,
       );
-      expect(alienWithHighYolo.isBaglog, isFalse);
+      expect(weakCloseUp.isBaglog, isFalse);
 
-      // Kasus kubus Rubik (baglogConf 2.3%, Green Mold 63.3%, margin 0.319):
-      // ditolak oleh Color Guard maupun pengetatan close-up Green Mold (>= 0.68, margin >= 0.38)
+      // Kasus e-KTP/Rubik dengan colorOk false atau skor 0.0% ditolak
       final rubikColorRejected = evaluateBaglogDualGate(
-        [0.314, 0.633, 0.053, 0.023],
+        [0.258, 0.134, 0.608, 0.0],
         colorOk: false,
       );
       expect(rubikColorRejected.isBaglog, isFalse);
-      final rubikGateRejected = evaluateBaglogDualGate(
-        [0.314, 0.633, 0.053, 0.023],
+      final rubikScoreRejected = evaluateBaglogDualGate(
+        [0.258, 0.134, 0.608, 0.0],
         colorOk: true,
       );
-      expect(rubikGateRejected.isBaglog, isFalse);
+      expect(rubikScoreRejected.isBaglog, isFalse);
     });
 
-    test('jalur YOLO meloloskan baglog saat baglogConf >= 0.11 (termasuk Green Mold 12.1%)', () {
-      final yoloPass = evaluateBaglogDualGate(
-        [0.2456, 0.5359, 0.2185, 0.121],
+    test('jalur Unified Main Gate (>= 0.22) & Close-Up Gate (>= 0.14) bekerja sesuai ambang v8.8.1', () {
+      // Main Gate (>= 0.22) meloloskan baglog meski margin berada di ambang standar
+      final mainGatePass = evaluateBaglogDualGate(
+        [0.05, 0.60, 0.35, 0.24],
         colorOk: true,
+        grainOk: true,
       );
-      expect(yoloPass.isBaglog, isTrue);
-      expect(yoloPass.isValidDiagnosis, isTrue);
-      expect(yoloPass.label, 'greenmold');
-    });
+      expect(mainGatePass.isBaglog, isTrue);
+      expect(mainGatePass.isValidDiagnosis, isTrue);
+      expect(mainGatePass.label, 'greenmold');
 
-    test('asymmetric close-up gate: meloloskan Green/Healthy (>=0.68, margin>=0.38) & Black Mold (>=0.78, margin>=0.65)', () {
-      // Green Mold close-up: baglogConf 0.05 >= 0.02, top1 0.72 >= 0.68, margin 0.56 >= 0.38
+      // Close-Up Mold: baglogConf 0.16 >= 0.14, top1 0.78 >= 0.65, margin 0.64 >= 0.35
       final greenCloseUp = evaluateBaglogDualGate(
-        [0.16, 0.72, 0.12, 0.05],
+        [0.08, 0.78, 0.14, 0.16],
         colorOk: true,
+        grainOk: true,
       );
       expect(greenCloseUp.isBaglog, isTrue);
       expect(greenCloseUp.isValidDiagnosis, isTrue);
       expect(greenCloseUp.label, 'greenmold');
 
-      // Green Mold dengan baglogConf < 0.02 ditolak
-      final tooLowDetector = evaluateBaglogDualGate(
-        [0.05, 0.85, 0.10, 0.01],
+      // Close-Up Healthy: pola healthy-4 (bg=0.209 >= 0.14, hl=0.998 >= 0.82, margin>=0.60)
+      final healthyCloseUp = evaluateBaglogDualGate(
+        [0.001, 0.001, 0.998, 0.209],
         colorOk: true,
+        grainOk: true,
       );
-      expect(tooLowDetector.isBaglog, isFalse);
+      expect(healthyCloseUp.isBaglog, isTrue);
+      expect(healthyCloseUp.isValidDiagnosis, isTrue);
+      expect(healthyCloseUp.label, 'healthy');
 
-      // Black Mold close-up nyata (3.3%, Black 81.4%, Healthy 9.9%, Green 8.8%, margin 0.715):
-      // langsung lolos sebagai diagnosa valid Black Mold
-      final blackCloseUp = evaluateBaglogDualGate(
-        [0.814, 0.088, 0.099, 0.033],
+      // Close-Up Mold sum fallback: baglogConf 0.16, totalMold 0.88 >= 0.80, margin 0.28 >= 0.25
+      final moldSumCloseUp = evaluateBaglogDualGate(
+        [0.58, 0.30, 0.12, 0.16],
         colorOk: true,
+        grainOk: true,
       );
-      expect(blackCloseUp.isBaglog, isTrue);
-      expect(blackCloseUp.isValidDiagnosis, isTrue);
-      expect(blackCloseUp.label, 'blackmold');
+      expect(moldSumCloseUp.isBaglog, isTrue);
+      expect(moldSumCloseUp.isValidDiagnosis, isTrue);
+      expect(moldSumCloseUp.label, 'blackmold');
 
       final scanResult = OnDeviceClassifierService.buildScanResultFromEvaluation(
         evaluation: greenCloseUp,
@@ -251,36 +332,46 @@ void main() {
       expect(scanResult.severity, ScanSeverity.treatable);
     });
 
-    test('Gerbang 3 mengembalikan Tidak Yakin / Perlu Cek Manual jika confidence rendah', () {
-      final eval = evaluateBaglogDualGate([0.22, 0.32, 0.46, 0.81]);
+    test('Gerbang 3 meloloskan Rules 1-3 & Opsi A, serta menandai kasus ambigu sebagai Perlu Cek Manual', () {
+      // Rule 2 (best != healthy, top1 >= 0.50, totalMold >= 0.60, margin >= 0.14) -> pola 7.jpeg
+      final rule2Eval = evaluateBaglogDualGate([0.246, 0.500, 0.254, 0.793]);
+      expect(rule2Eval.isBaglog, isTrue);
+      expect(rule2Eval.isValidDiagnosis, isTrue);
+      expect(rule2Eval.label, 'greenmold');
 
-      expect(eval.isBaglog, isTrue);
-      expect(eval.isValidDiagnosis, isFalse);
-      expect(eval.status, 'Tidak Yakin / Perlu Cek Manual');
+      // Rule 3 (best != healthy, totalMold >= 0.65, margin >= 0.20)
+      final rule3Eval = evaluateBaglogDualGate([0.215, 0.495, 0.290, 0.65]);
+      expect(rule3Eval.isBaglog, isTrue);
+      expect(rule3Eval.isValidDiagnosis, isTrue);
+      expect(rule3Eval.label, 'greenmold');
 
-      final scanResult = OnDeviceClassifierService.buildScanResultFromEvaluation(
-        evaluation: eval,
+      // Opsi A (best != healthy, totalMold >= 0.72, totalMold - healthy >= 0.45, margin >= 0.10) -> pola blck3.jpg
+      final opsiAEval = evaluateBaglogDualGate([0.3214, 0.4524, 0.2262, 0.8770]);
+      expect(opsiAEval.isBaglog, isTrue);
+      expect(opsiAEval.isValidDiagnosis, isTrue);
+      expect(opsiAEval.label, 'greenmold');
+
+      // Kasus ambigu (10.jpeg, 9.jpeg, dan Healthy ragu) -> Tidak Yakin / Perlu Cek Manual
+      for (final ambiguous in const [
+        [0.206, 0.453, 0.341, 0.876],
+        [0.066, 0.367, 0.567, 0.741],
+        [0.22, 0.32, 0.46, 0.81],
+      ]) {
+        final uncertainEval = evaluateBaglogDualGate(ambiguous);
+        expect(uncertainEval.isBaglog, isTrue);
+        expect(uncertainEval.isValidDiagnosis, isFalse);
+        expect(uncertainEval.status, 'Tidak Yakin / Perlu Cek Manual');
+      }
+
+      final uncertainResult =
+          OnDeviceClassifierService.buildScanResultFromEvaluation(
+        evaluation: evaluateBaglogDualGate([0.206, 0.453, 0.341, 0.876]),
         rack: 'A',
         column: 2,
       );
-      expect(scanResult.isBaglog, isTrue);
-      expect(scanResult.isValidDiagnosis, isFalse);
-      expect(scanResult.diagnosisName, 'Tidak Yakin / Perlu Cek Manual');
-    });
-
-    test('Gerbang 3 meloloskan diagnosa kontaminasi jika totalMold >= 0.58 meski maxConf < 0.48', () {
-      final eval = evaluateBaglogDualGate([0.42, 0.25, 0.33, 0.65]);
-
-      expect(eval.isBaglog, isTrue);
-      expect(eval.isValidDiagnosis, isTrue);
-      expect(eval.label, 'blackmold');
-
-      final scanResult = OnDeviceClassifierService.buildScanResultFromEvaluation(
-        evaluation: eval,
-        rack: 'C',
-        column: 4,
-      );
-      expect(scanResult.severity, ScanSeverity.mustDiscard);
+      expect(uncertainResult.isBaglog, isTrue);
+      expect(uncertainResult.isValidDiagnosis, isFalse);
+      expect(uncertainResult.diagnosisName, 'Tidak Yakin / Perlu Cek Manual');
     });
   });
 
@@ -362,7 +453,7 @@ void main() {
                 'healthy': 0.25,
               },
               'severity': 'treatable',
-              'model_version': 'unified-yolo-mobilenetv2-v8',
+              'model_version': 'unified-yolo-mobilenetv2-v8.8.1',
               'steps': [],
             }
           }),

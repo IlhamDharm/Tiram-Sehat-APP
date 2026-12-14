@@ -1,3 +1,5 @@
+import '../auth/auth_session.dart';
+
 /// Informasi kumbung yang sedang ditempati / aktif digunakan oleh petani.
 class ActiveKumbung {
   final String id;
@@ -76,6 +78,30 @@ class ActiveKumbung {
       }
     }
     return defaultKumbung;
+  }
+
+  static ActiveKumbung fromAuthUser(AuthUser user, {String? activeKumbungId}) {
+    final targetId = activeKumbungId ?? user.activeKumbungId;
+    KumbungInfo? selected;
+    if (user.kumbungs.isNotEmpty) {
+      if (targetId != null && targetId.isNotEmpty) {
+        for (final k in user.kumbungs) {
+          if (k.id == targetId) {
+            selected = k;
+            break;
+          }
+        }
+      }
+      selected ??= user.activeKumbung;
+    }
+    if (selected == null) return defaultKumbung;
+    final code = selected.code.trim();
+    final rawName = selected.name.trim();
+    return ActiveKumbung(
+      id: selected.id,
+      code: code.isNotEmpty ? code : 'A',
+      name: rawName.isNotEmpty ? rawName : 'Kumbung ${code.isNotEmpty ? code : 'A'}',
+    );
   }
 
   @override

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../core/components/farmer_cap_icon.dart';
 import '../../core/network/api_providers.dart';
 import '../../core/theme/tokens.dart';
 import 'manage_farmers_screen.dart';
@@ -56,10 +57,8 @@ Future<void> showProfileBottomSheet({
                       color: AppColors.primary100,
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(
-                      role.isPengelola
-                          ? Icons.admin_panel_settings_rounded
-                          : Icons.agriculture_rounded,
+                    child: RoleIcon(
+                      role: role,
                       color: AppColors.primary800,
                       size: 26,
                     ),

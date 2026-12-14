@@ -50,25 +50,37 @@ class ScanApiService {
       // Tetap lanjut menggunakan activeBaseUrl / baseUrl.
     }
 
-    final uri = Uri.parse('${api.activeBaseUrl}/api/v1/scans/predict');
-    final request = http.MultipartRequest('POST', uri);
-    if (api.hasToken && api.accessToken != null) {
-      request.headers['Authorization'] = 'Bearer ${api.accessToken}';
+    http.MultipartRequest buildRequest() {
+      final uri = Uri.parse('${api.activeBaseUrl}/api/v1/scans/predict');
+      final request = http.MultipartRequest('POST', uri);
+      if (api.hasToken && api.accessToken != null) {
+        request.headers['Authorization'] = 'Bearer ${api.accessToken}';
+      }
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'file',
+          bytes,
+          filename: filename,
+          contentType: _detectImageMediaType(bytes, filename),
+        ),
+      );
+      return request;
     }
-    request.files.add(
-      http.MultipartFile.fromBytes(
-        'file',
-        bytes,
-        filename: filename,
-        contentType: _detectImageMediaType(bytes, filename),
-      ),
-    );
 
-    final streamed = await api.sendMultipart(
-      request,
+    var streamed = await api.sendMultipart(
+      buildRequest(),
       timeout: const Duration(seconds: 30),
     );
-    final response = await http.Response.fromStream(streamed);
+    var response = await http.Response.fromStream(streamed);
+    if (response.statusCode == 401 && api.hasToken) {
+      if (await api.refreshAccessToken()) {
+        streamed = await api.sendMultipart(
+          buildRequest(),
+          timeout: const Duration(seconds: 30),
+        );
+        response = await http.Response.fromStream(streamed);
+      }
+    }
 
     Map<String, dynamic> decoded = const {};
     try {
@@ -195,21 +207,36 @@ class ScanApiService {
       try {
         await api.get('/health');
       } catch (_) {}
-      final uploadUri = Uri.parse('${api.activeBaseUrl}/api/v1/uploads/image');
-      final request = http.MultipartRequest('POST', uploadUri);
-      request.headers['Authorization'] = 'Bearer ${api.accessToken}';
-      request.fields['upload_type'] = 'scan';
-      request.files.add(
-        http.MultipartFile.fromBytes(
-          'file',
-          bytes,
-          filename: filename,
-          contentType: _detectImageMediaType(bytes, filename),
-        ),
-      );
+      http.MultipartRequest buildUploadRequest() {
+        final uploadUri = Uri.parse('${api.activeBaseUrl}/api/v1/uploads/image');
+        final request = http.MultipartRequest('POST', uploadUri);
+        request.headers['Authorization'] = 'Bearer ${api.accessToken}';
+        request.fields['upload_type'] = 'scan';
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            'file',
+            bytes,
+            filename: filename,
+            contentType: _detectImageMediaType(bytes, filename),
+          ),
+        );
+        return request;
+      }
 
-      final streamed = await request.send().timeout(const Duration(seconds: 20));
-      final uploadRes = await http.Response.fromStream(streamed);
+      var streamed = await api.sendMultipart(
+        buildUploadRequest(),
+        timeout: const Duration(seconds: 20),
+      );
+      var uploadRes = await http.Response.fromStream(streamed);
+      if (uploadRes.statusCode == 401 && api.hasToken) {
+        if (await api.refreshAccessToken()) {
+          streamed = await api.sendMultipart(
+            buildUploadRequest(),
+            timeout: const Duration(seconds: 20),
+          );
+          uploadRes = await http.Response.fromStream(streamed);
+        }
+      }
       if (uploadRes.statusCode >= 200 && uploadRes.statusCode < 300) {
         final decodedUpload = jsonDecode(uploadRes.body) as Map<String, dynamic>;
         media = decodedUpload['data'] as Map<String, dynamic>? ?? {};
