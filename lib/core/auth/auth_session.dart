@@ -68,6 +68,14 @@ class KumbungInfo {
       isPrimary: json['is_primary'] == true,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'code': code,
+    'name': name,
+    'manager_id': managerId,
+    'is_primary': isPrimary,
+  };
 }
 
 class AuthUser {
@@ -136,5 +144,70 @@ class AuthUser {
           : (activeKumbungId ?? this.activeKumbungId),
       kumbungs: kumbungs ?? this.kumbungs,
     );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'farmer_id': farmerId,
+    'role': role.apiValue,
+    'active_kumbung_id': activeKumbungId,
+    'kumbungs': kumbungs.map((k) => k.toJson()).toList(),
+  };
+}
+
+/// Sesi autentikasi persisten yang disimpan di penyimpanan lokal perangkat.
+class PersistedAuthSession {
+  final String? accessToken;
+  final String? refreshToken;
+  final AuthUser user;
+  final String? activeKumbungId;
+  final bool isOffline;
+
+  const PersistedAuthSession({
+    this.accessToken,
+    this.refreshToken,
+    required this.user,
+    this.activeKumbungId,
+    this.isOffline = false,
+  });
+
+  bool get isValid =>
+      isOffline ||
+      (accessToken != null && accessToken!.isNotEmpty) ||
+      (refreshToken != null && refreshToken!.isNotEmpty);
+
+  Map<String, dynamic> toJson() => {
+    'access_token': accessToken,
+    'refresh_token': refreshToken,
+    'user': user.toJson(),
+    'active_kumbung_id': activeKumbungId,
+    'is_offline': isOffline,
+  };
+
+  static PersistedAuthSession? tryFromJson(Map<String, dynamic> json) {
+    final rawUser = json['user'];
+    if (rawUser is! Map<String, dynamic>) return null;
+
+    final user = AuthUser.fromJson(rawUser);
+    final rawAccess = json['access_token']?.toString();
+    final rawRefresh = json['refresh_token']?.toString();
+    final rawActiveKumbung = json['active_kumbung_id']?.toString();
+    final isOffline = json['is_offline'] == true;
+
+    final session = PersistedAuthSession(
+      accessToken: (rawAccess != null && rawAccess.isNotEmpty) ? rawAccess : null,
+      refreshToken: (rawRefresh != null && rawRefresh.isNotEmpty)
+          ? rawRefresh
+          : null,
+      user: user,
+      activeKumbungId:
+          (rawActiveKumbung != null && rawActiveKumbung.isNotEmpty)
+          ? rawActiveKumbung
+          : user.activeKumbungId,
+      isOffline: isOffline,
+    );
+
+    return session.isValid ? session : null;
   }
 }

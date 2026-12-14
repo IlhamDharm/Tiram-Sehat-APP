@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/components/action_button.dart';
 import '../../core/components/neu_surface.dart';
+import '../../core/network/api_providers.dart';
 import '../../core/theme/tokens.dart';
 import 'login_screen.dart';
 import 'onboarding_content.dart';
@@ -57,6 +59,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   void _finish() {
+    try {
+      ProviderScope.containerOf(context, listen: false)
+          .read(authSessionStorageProvider)
+          .markOnboardingSeen();
+    } catch (_) {}
     if (widget.onFinished != null) {
       widget.onFinished!();
       return;

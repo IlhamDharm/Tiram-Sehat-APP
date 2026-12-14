@@ -231,37 +231,32 @@ class _LoginScreenState extends State<LoginScreen>
             'pin': pin,
             'role': _selectedRole.apiValue,
           },
+          retryOnUnauthorized: false,
         );
         if (!mounted) return;
 
         if (res.error == null && res.data is Map<String, dynamic>) {
-          final accessToken = res.data['access_token']?.toString();
+          final accessToken = res.data['access_token']?.toString() ?? '';
           final refreshToken = res.data['refresh_token']?.toString();
-          if (accessToken != null && accessToken.isNotEmpty) {
-            container.read(authTokenProvider.notifier).state = accessToken;
-          }
-          if (refreshToken != null && refreshToken.isNotEmpty) {
-            container.read(refreshTokenProvider.notifier).state = refreshToken;
-          }
           final userJson = res.data['user'];
-          if (userJson is Map<String, dynamic>) {
-            final authUser = AuthUser.fromJson(userJson);
-            container.read(currentUserProvider.notifier).state = authUser;
-            container.read(activeKumbungIdProvider.notifier).state =
-                authUser.activeKumbungId;
-          } else {
-            container.read(currentUserProvider.notifier).state = AuthUser(
-              id: '',
-              name: identifier,
-              role: _selectedRole,
-            );
-          }
+          final AuthUser authUser = userJson is Map<String, dynamic>
+              ? AuthUser.fromJson(userJson)
+              : AuthUser(
+                  id: '',
+                  name: identifier,
+                  role: _selectedRole,
+                );
+          final ActiveKumbung activeKumbung = userJson is Map<String, dynamic>
+              ? ActiveKumbung.fromUserJson(userJson)
+              : ActiveKumbung.fromAuthUser(authUser);
           container.read(localKumbungTotalProvider.notifier).state = null;
-          final userMap = res.data['user'];
-          if (userMap is Map<String, dynamic>) {
-            container.read(activeKumbungProvider.notifier).state =
-                ActiveKumbung.fromUserJson(userMap);
-          }
+          await container.read(authSessionManagerProvider).saveOnlineSession(
+            accessToken: accessToken,
+            refreshToken: refreshToken,
+            user: authUser,
+            activeKumbung: activeKumbung,
+          );
+          if (!mounted) return;
           setState(() => _isLoading = false);
           _completeLogin();
           return;
@@ -817,18 +812,23 @@ class _LoginScreenState extends State<LoginScreen>
     return GestureDetector(
       onTap: _isLoading
           ? null
-          : () {
+          : () async {
               try {
                 final container = ProviderScope.containerOf(
                   context,
                   listen: false,
                 );
-                container.read(currentUserProvider.notifier).state = AuthUser(
-                  id: 'offline-user',
-                  name: _selectedRole.label,
-                  role: _selectedRole,
-                );
+                await container
+                    .read(authSessionManagerProvider)
+                    .saveOfflineSession(
+                      user: AuthUser(
+                        id: 'offline-user',
+                        name: _selectedRole.label,
+                        role: _selectedRole,
+                      ),
+                    );
               } catch (_) {}
+              if (!mounted) return;
               _completeLogin();
             },
       child: NeuSurface(
