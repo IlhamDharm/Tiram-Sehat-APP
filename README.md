@@ -11,6 +11,18 @@
 
 ---
 
+## 📱 Download Aplikasi
+
+[![Unduh APK TiramSehat terbaru](https://img.shields.io/badge/Download_APK-TiramSehat-16803C?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Xskyis/tiramsehat-release/releases/latest/download/TiramSehat.apk)
+[![Versi terbaru](https://img.shields.io/github/v/release/Xskyis/tiramsehat-release?style=for-the-badge&color=blue&label=Versi)](https://github.com/Xskyis/tiramsehat-release/releases/latest)
+![Android 8.0 ke atas](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)
+
+Untuk memasang TiramSehat di Android 8.0 atau lebih baru, ketuk **Download APK**, buka `TiramSehat.apk` dari folder Unduhan, lalu pilih **Instal**.
+
+🌐 [Halaman download dan panduan instalasi](https://tiramsehat-demo.web.app/) · 📦 [Riwayat rilis](https://github.com/Xskyis/tiramsehat-release/releases)
+
+---
+
 ## Ringkasan Solusi
 
 | Tantangan di Lapangan | Solusi di TiramSehat |
